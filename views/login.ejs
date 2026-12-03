@@ -7,16 +7,17 @@
   </div>
 
   <div class="form-panel auth-panel">
-    <div class="login-actions">
-
-      <a class="button" href="/login/admin">
-        Администратор
-      </a>
-
-      <a class="button button-secondary" href="/login/user">
-        Пользователь
-      </a>
-
+    <div class="login-roles">
+      <% for (const option of loginOptions) { %>
+        <form class="login-role" action="/login/<%= option.role %>" method="post" id="login-<%= option.role %>">
+          <% if (option.requiresToken) { %>
+            <label for="token-<%= option.role %>">Токен для входа в роли «<%= option.name %>»</label>
+            <input id="token-<%= option.role %>" name="token" type="password" autocomplete="current-password" required>
+          <% } %>
+          <% if (invalidRole === option.role) { %><p class="login-error" role="alert">Неверный токен для этой роли.</p><% } %>
+          <button type="submit" class="button<%= option.role === 'superadmin' ? '' : ' button-secondary' %>"><%= option.name %></button>
+        </form>
+      <% } %>
     </div>
   </div>
 

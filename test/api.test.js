@@ -6,17 +6,20 @@ const { rooms } = require('../data/store');
 const fileLogger = require('../utils/fileLogger');
 
 const token = process.env.API_TOKEN || 'pz22-demo';
+const superToken = process.env.SUPER_ADMIN_API_TOKEN || 'pz22-super-demo';
 const room = { name: 'Переговорная', roomNumber: 'TEST', location: 'Корпус', floor: 1, capacity: 10 };
 const user = { name: 'Пользователь', email: 'test@example.com' };
 const booking = { roomId: 1, userId: 1, startsAt: '2035-06-15T10:00:00Z', endsAt: '2035-06-15T11:00:00Z' };
 let server;
+let siteUrl;
 let baseUrl;
 
 before(async () => {
   mock.method(fileLogger, 'log', () => {});
   server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
-  baseUrl = 'http://127.0.0.1:' + server.address().port + '/api';
+  siteUrl = 'http://127.0.0.1:' + server.address().port;
+  baseUrl = siteUrl + '/api';
 });
 
 after(async () => {
@@ -27,9 +30,9 @@ after(async () => {
 });
 
 async function request(method, path, expected, options = {}) {
-  const { json, raw, authenticated = true } = options;
+  const { json, raw, authenticated = true, credential = path.startsWith('/users') ? superToken : token } = options;
   const headers = {};
-  if (authenticated) headers.Authorization = 'Bearer ' + token;
+  if (authenticated) headers.Authorization = 'Bearer ' + credential;
   if (json !== undefined) headers['Content-Type'] = 'application/json';
   const response = await fetch(baseUrl + path, {
     method,
@@ -48,6 +51,68 @@ async function request(method, path, expected, options = {}) {
 
   return { body, headers: response.headers };
 }
+
+async function login(role, credential, session) {
+  const response = await fetch(siteUrl + '/login/' + role, {
+    method: 'POST',
+    headers: session ? { Cookie: session } : undefined,
+    body: new URLSearchParams(credential ? { token: credential } : {}),
+    redirect: 'manual'
+  });
+  assert.equal(response.status, 303);
+  const cookie = response.headers.get('set-cookie');
+  assert.match(cookie, /^pz22_session=/);
+  assert.match(cookie, /HttpOnly/);
+  return cookie.split(';')[0];
+}
+
+test('Только токен супер-администратора разрешает менять пользователей', async () => {
+  await request('GET', '/users', 200, { authenticated: false });
+  const denied = await request('POST', '/users', 403, { credential: token, json: user });
+  assert.equal(denied.body.error.code, 'forbidden');
+  for (const method of ['PUT', 'PATCH', 'DELETE']) {
+    await request(method, '/users/1', 403, { credential: token });
+  }
+  await request('POST', '/users', 401, { authenticated: false, json: user });
+  const { body: created } = await request('POST', '/users', 201, { credential: superToken, json: user });
+  await request('DELETE', '/users/' + created.id, 204, { credential: superToken });
+
+  const { body: createdRoom } = await request('POST', '/rooms', 201, { credential: superToken, json: room });
+  await request('DELETE', '/rooms/' + createdRoom.id, 204, { credential: superToken });
+});
+
+test('Права на сайте определяются ролью сессии, смена роли и выход закрывают старую сессию', async () => {
+  const page = await fetch(siteUrl + '/login');
+  assert.match(await page.text(), /Супер-администратор/);
+  const guest = { authenticated: false };
+  const userCookie = await login('user');
+  const viewer = { ...guest, headers: { Cookie: userCookie } };
+  await request('GET', '/bookings', 200, viewer);
+  await request('POST', '/bookings/1/cancel', 403, viewer);
+  await request('POST', '/rooms', 403, { ...viewer, json: room });
+  await request('POST', '/users', 403, { ...viewer, json: user });
+
+  const adminCookie = await login('admin', token, userCookie);
+  const admin = { ...guest, headers: { Cookie: adminCookie } };
+  await request('POST', '/users', 403, { ...admin, json: user });
+  const { body: createdRoom } = await request('POST', '/rooms', 201, { ...admin, json: room });
+  await request('DELETE', '/rooms/' + createdRoom.id, 204, admin);
+
+  const superCookie = await login('superadmin', superToken, adminCookie);
+  const superAdmin = { ...guest, headers: { Cookie: superCookie } };
+  await request('POST', '/rooms', 401, { ...admin, json: room });
+  const form = await fetch(siteUrl + '/add', { headers: superAdmin.headers, redirect: 'manual' });
+  assert.equal(form.status, 200);
+  const { body: createdUser } = await request('POST', '/users', 201, { ...superAdmin, json: user });
+  await request('PATCH', '/users/' + createdUser.id, 200, { ...superAdmin, json: { name: 'Новое имя' } });
+  await request('DELETE', '/users/' + createdUser.id, 204, superAdmin);
+
+  const logout = await fetch(siteUrl + '/logout', {
+    method: 'POST', headers: superAdmin.headers, redirect: 'manual'
+  });
+  assert.equal(logout.status, 303);
+  await request('POST', '/users', 401, { ...superAdmin, json: user });
+});
 
 for (const [resource, initial, changes, invalid] of [
   ['/rooms', room, { capacity: 20 }, { capacity: '20' }],

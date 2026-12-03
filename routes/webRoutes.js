@@ -3,6 +3,8 @@ const { rooms, roomNumberInUse, hasRoomBookings } = require('../data/store');
 
 const validateWebRoom = require('../validation/webRoom');
 const webAuth = require('../middlewares/webAuth');
+const { startSession, endSession } = require('../middlewares/webSession');
+const { loginOptions, matchesToken } = require('../config/access');
 const validationSettings = require('../config/validationSettings');
 
 function readRoom(id) {
@@ -13,11 +15,40 @@ function createWebRoutes() {
   const router = express.Router();
   router.use(webAuth);
 
-  router.get('/login', (req, res) => res.render('login', { title: 'Учебный вход' }));
-  router.get('/login/admin', (req, res) => res.redirect('/?auth=1&role=admin'));
-  router.get('/login/user', (req, res) => res.redirect('/?auth=1&role=user'));
-  router.get('/logout', (req, res) => res.redirect('/login'));
-  router.get('/api-check', (req, res) => res.render('api-check', { title: 'Проверка API' }));
+  router.get('/login', (req, res) => {
+    res.render('login', { title: 'Учебный вход', loginOptions, invalidRole: null });
+  });
+  router.get('/login/:role', (req, res, next) => {
+    const option = loginOptions.find(entry => entry.role === req.params.role);
+    if (!option) return next();
+    return res.redirect('/login#login-' + option.role);
+  });
+  router.post('/login/:role',
+    webAuth.requireSameOrigin,
+    express.urlencoded({ extended: false, limit: '2kb', parameterLimit: 2 }),
+    (req, res, next) => {
+      const option = loginOptions.find(entry => entry.role === req.params.role);
+      if (!option) return next();
+      if (option.requiresToken && !matchesToken(option.role, req.body?.token)) {
+        return res.status(401).render('login', {
+          title: 'Учебный вход', loginOptions, invalidRole: option.role
+        });
+      }
+
+      startSession(req, res, option.role);
+      return res.redirect(303, option.role === 'superadmin' ? '/api-check?resource=users' : '/');
+    }
+  );
+  router.post('/logout', webAuth.requireSameOrigin, (req, res) => {
+    endSession(req, res);
+    res.redirect(303, '/login');
+  });
+  router.get('/api-check', (req, res) => {
+    const resource = ['rooms', 'users', 'bookings'].includes(req.query.resource)
+      ? req.query.resource
+      : 'rooms';
+    res.render('api-check', { title: 'Проверка API', resource });
+  });
 
   router.get('/', webAuth.requireUser, (req, res) => {
     res.render('index', { title: 'Переговорные комнаты', rooms: rooms.list() });
@@ -42,6 +73,7 @@ function createWebRoutes() {
   router.post('/add',
     webAuth.requireUser,
     webAuth.requireAdmin,
+    webAuth.requireSameOrigin,
     express.urlencoded({ extended: false, limit: '16kb', parameterLimit: 20 }),
     (req, res) => {
       const { errors, room } = validateWebRoom(req.body);
@@ -53,7 +85,7 @@ function createWebRoutes() {
       }
 
       rooms.create(room);
-      return res.redirect(303, '/?auth=1&role=admin');
+      return res.redirect(303, '/');
     }
   );
 
@@ -61,7 +93,7 @@ function createWebRoutes() {
     next(new Error('Учебная проверка страницы 500'));
   });
 
-  router.post('/item/:id/delete', webAuth.requireUser, webAuth.requireAdmin, (req, res) => {
+  router.post('/item/:id/delete', webAuth.requireUser, webAuth.requireAdmin, webAuth.requireSameOrigin, (req, res) => {
     const room = readRoom(req.params.id);
     if (!room) {
       return res.status(404).render('404', { title: 'Комната не найдена' });
@@ -71,7 +103,7 @@ function createWebRoutes() {
     }
 
     rooms.remove(room.id);
-    return res.redirect('/?auth=1&role=admin');
+    return res.redirect(303, '/');
   });
 
   return router;

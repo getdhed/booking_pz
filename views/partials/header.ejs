@@ -20,19 +20,24 @@
     <div class="header-left">
       <% if (canNavigate) { %>
 
-        <a class="site-title" href="/<%= webQuery %>">
+        <a class="site-title" href="/">
           Бронирование ресурсов
         </a>
 
         <nav>
-          <a href="/<%= webQuery %>">Комнаты</a>
+          <a href="/">Комнаты</a>
 
-          <% if (currentUser.role === 'admin') { %>
-            <a href="/add<%= webQuery %>">Добавить комнату</a>
+          <% if (canManageRooms) { %>
+            <a href="/add">Добавить комнату</a>
           <% } %>
 
-          <a href="/api-check<%= webQuery %>">Проверка API</a>
-          <a href="/login">Выход</a>
+          <a href="/api-check">Проверка API</a>
+          <% if (canManageUsers) { %>
+            <a href="/api-check?resource=users">Управление пользователями</a>
+          <% } %>
+          <form action="/logout" method="post">
+            <button type="submit" class="nav-logout">Выход</button>
+          </form>
         </nav>
 
       <% } else { %>

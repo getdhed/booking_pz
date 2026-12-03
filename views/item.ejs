@@ -1,5 +1,5 @@
 <%- include('partials/header') %>
-<a class="back-link" href="/<%= webQuery %>">К списку комнат</a>
+<a class="back-link" href="/">К списку комнат</a>
 <article class="detail-panel">
   <h1><%= room.name %></h1>
   <dl class="facts">
@@ -11,9 +11,9 @@
   <% if (room.description) { %>
     <section class="detail-description"><h2>Описание</h2><p><%= room.description %></p></section>
   <% } %>
-  <% if (currentUser && currentUser.role === 'admin') { %>
+  <% if (canManageRooms) { %>
   <form
-  action="/item/<%= room.id %>/delete<%= webQuery %>"
+  action="/item/<%= room.id %>/delete"
   method="POST"
   onsubmit="return confirm('Удалить эту комнату?');"
 >

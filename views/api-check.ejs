@@ -1,20 +1,23 @@
 <%- include('partials/header', { pageStylesheet: '/public/api-check.css' }) %>
 <div class="page-heading api-heading">
   <h1>Проверка API</h1>
-  <% if (!currentUser) { %><a href="/login">Войти на сайт</a><% } %>
+  <a href="/login"><%= currentUser ? 'Сменить роль' : 'Войти на сайт' %></a>
 </div>
 <noscript><p>Для отправки запросов со страницы включите JavaScript в браузере.</p></noscript>
-<fieldset id="api-controls" class="api-controls" disabled>
+<fieldset id="api-controls" class="api-controls" data-resource-selected="<%= resource %>" disabled>
   <legend class="api-visually-hidden">Запросы к API</legend>
   <div class="api-toolbar">
     <div class="api-resources" role="group" aria-label="Ресурсы API">
-      <button class="button button-secondary" type="button" data-resource="rooms" aria-pressed="true">Комнаты</button>
-      <button class="button button-secondary" type="button" data-resource="users" aria-pressed="false">Пользователи</button>
-      <button class="button button-secondary" type="button" data-resource="bookings" aria-pressed="false">Бронирования</button>
+      <button class="button button-secondary" type="button" data-resource="rooms" data-writable="<%= canManageRooms %>" aria-pressed="<%= resource === 'rooms' %>">Комнаты</button>
+      <button class="button button-secondary" type="button" data-resource="users" data-writable="<%= canManageUsers %>" aria-pressed="<%= resource === 'users' %>">Пользователи</button>
+      <button class="button button-secondary" type="button" data-resource="bookings" data-writable="<%= canManageRooms %>" aria-pressed="<%= resource === 'bookings' %>">Бронирования</button>
     </div>
-    <div class="api-token">
-      <label for="api-token">Токен для записи</label>
-      <input id="api-token" type="password" value="pz22-demo" autocomplete="off" spellcheck="false">
+    <div class="api-role-actions">
+      <p id="api-access-note"></p>
+      <label for="api-anonymous" data-write hidden>
+        <input id="api-anonymous" type="checkbox">
+        Отправить запрос без авторизации
+      </label>
     </div>
   </div>
 
@@ -37,23 +40,25 @@
         <button class="button button-secondary api-action" type="button" data-action="read">Открыть <code>GET</code></button>
       </div>
 
-      <div class="api-editor-heading">
-        <label for="api-body">Тело запроса <code>JSON</code></label>
-        <div class="api-samples">
-          <button type="button" data-example="create">Пример POST</button>
-          <button type="button" data-example="patch">Пример PATCH</button>
+      <div data-write hidden>
+        <div class="api-editor-heading">
+          <label for="api-body">Тело запроса <code>JSON</code></label>
+          <div class="api-samples">
+            <button type="button" data-example="create">Пример POST</button>
+            <button type="button" data-example="patch">Пример PATCH</button>
+          </div>
         </div>
+        <textarea id="api-body" rows="8" spellcheck="false" aria-describedby="api-body-hint"></textarea>
+        <small id="api-body-hint">Для PUT укажите все обязательные поля. Для PATCH достаточно изменяемых полей.</small>
       </div>
-      <textarea id="api-body" rows="8" spellcheck="false" aria-describedby="api-body-hint"></textarea>
-      <small id="api-body-hint">Для PUT укажите все обязательные поля. Для PATCH достаточно изменяемых полей.</small>
 
       <div class="api-actions">
-        <button class="button api-action" type="button" data-action="create">Создать <code>POST</code></button>
-        <button class="button button-secondary api-action" type="button" data-action="replace">Заменить <code>PUT</code></button>
-        <button class="button button-secondary api-action" type="button" data-action="edit">Изменить <code>PATCH</code></button>
-        <button class="button button-danger api-action" type="button" data-action="delete">Удалить <code>DELETE</code></button>
-        <button class="button button-secondary api-action" type="button" data-action="roomBookings" data-extra="rooms">Бронирования комнаты <code>GET</code></button>
-        <button class="button button-secondary api-action" type="button" data-action="cancel" data-extra="bookings" hidden>Отменить бронь <code>POST</code></button>
+        <button class="button api-action" type="button" data-action="create" data-write hidden>Создать <code>POST</code></button>
+        <button class="button button-secondary api-action" type="button" data-action="replace" data-write hidden>Заменить <code>PUT</code></button>
+        <button class="button button-secondary api-action" type="button" data-action="edit" data-write hidden>Изменить <code>PATCH</code></button>
+        <button class="button button-danger api-action" type="button" data-action="delete" data-write hidden>Удалить <code>DELETE</code></button>
+        <button class="button button-secondary api-action" type="button" data-action="roomBookings" data-extra="rooms" hidden>Бронирования комнаты <code>GET</code></button>
+        <button class="button button-secondary api-action" type="button" data-action="cancel" data-extra="bookings" data-write hidden>Отменить бронь <code>POST</code></button>
       </div>
       <details class="api-extra-methods">
         <summary>Другие методы</summary>

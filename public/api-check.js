@@ -39,13 +39,14 @@
   const controls = document.getElementById('api-controls');
   const records = document.getElementById('api-records');
   const recordId = document.getElementById('api-id');
-  const token = document.getElementById('api-token');
+  const anonymous = document.getElementById('api-anonymous');
+  const accessNote = document.getElementById('api-access-note');
   const editor = document.getElementById('api-body');
   const requestPath = document.getElementById('api-request-path');
   const responseStatus = document.getElementById('api-status');
   const responseHeader = document.getElementById('api-response-header');
   const responseBody = document.getElementById('api-response-body');
-  let resource = 'rooms';
+  let resource = controls.dataset.resourceSelected;
 
   function writeExample(example) {
     editor.value = JSON.stringify(resources[resource][example], null, 2);
@@ -120,9 +121,6 @@
     const path = usesId ? listPath + '/' + encodeURIComponent(id) + (action.suffix || '') : listPath;
     const headers = {};
     if (action.hasBody) headers['Content-Type'] = 'application/json';
-    if (token.value.trim() && !['GET', 'HEAD', 'OPTIONS'].includes(method)) {
-      headers.Authorization = 'Bearer ' + token.value.trim();
-    }
 
     controls.disabled = true;
     requestPath.textContent = method + ' ' + path;
@@ -130,6 +128,7 @@
     try {
       const response = await fetch(path, {
         method, headers, cache: 'no-store',
+        credentials: anonymous.checked ? 'omit' : 'same-origin',
         body: action.hasBody ? editor.value : undefined
       });
       const text = await response.text();
@@ -165,7 +164,29 @@
   }
 
   const resourceButtons = controls.querySelectorAll('[data-resource]');
-  const extraButtons = controls.querySelectorAll('[data-extra]');
+  const restrictedControls = controls.querySelectorAll('[data-write], [data-extra]');
+
+  function updateAccess() {
+    let writable = false;
+    for (const button of resourceButtons) {
+      const selected = button.dataset.resource === resource;
+      button.setAttribute('aria-pressed', String(selected));
+      if (selected) writable = button.dataset.writable === 'true';
+    }
+
+    for (const control of restrictedControls) {
+      const otherResource = control.dataset.extra && control.dataset.extra !== resource;
+      control.hidden = Boolean(otherResource) || ('write' in control.dataset && !writable);
+    }
+
+    if (writable) {
+      accessNote.textContent = 'Доступны просмотр и изменение записей.';
+    } else {
+      accessNote.textContent = resource === 'users'
+        ? 'Изменение пользователей доступно супер-администратору.'
+        : 'Изменение записей доступно администратору и супер-администратору.';
+    }
+  }
 
   for (const button of resourceButtons) {
     button.addEventListener('click', () => {
@@ -173,12 +194,8 @@
 
       resource = button.dataset.resource;
       recordId.value = '';
-      for (const tab of resourceButtons) {
-        tab.setAttribute('aria-pressed', String(tab.dataset.resource === resource));
-      }
-      for (const extra of extraButtons) {
-        extra.hidden = extra.dataset.extra !== resource;
-      }
+      anonymous.checked = false;
+      updateAccess();
       writeExample('create');
       showListMessage('Загрузка списка…');
       send('list');
@@ -208,6 +225,7 @@
     send('read');
   });
 
+  updateAccess();
   writeExample('create');
   send('list');
 })();

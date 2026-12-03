@@ -1,9 +1,9 @@
 <%- include('partials/header') %>
-<a class="back-link" href="/<%= webQuery %>">К списку комнат</a>
+<a class="back-link" href="/">К списку комнат</a>
 <div class="page-heading"><h1>Добавить комнату</h1></div>
 <form
   class="form-panel"
-  action="/add<%= webQuery %>"
+  action="/add"
   method="post"
 >
   <div class="field">
@@ -112,7 +112,7 @@
 
   <div class="form-actions">
     <button class="button" type="submit">Добавить</button>
-    <a class="button button-secondary" href="/<%= webQuery %>">Отмена</a>
+    <a class="button button-secondary" href="/">Отмена</a>
   </div>
 </form>
 <script src="/public/form.js" defer></script>
