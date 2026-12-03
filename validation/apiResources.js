@@ -1,3 +1,4 @@
+const { domainToASCII } = require('node:url');
 const roomSettings = require('../config/validationSettings').room;
 const validateWebRoom = require('./webRoom');
 const { rooms, users, bookings, roomNumberInUse } = require('../data/store');
@@ -47,18 +48,41 @@ function validateRoom(body, id) {
   return result.room;
 }
 
+function normalizeEmail(value) {
+  if (typeof value !== 'string') {
+    return null;
+  }
+
+  const [local, domain, extra] = value.trim().toLowerCase().split('@');
+  if (!local || !domain || extra !== undefined || Buffer.byteLength(local) > 64 ||
+      !local.split('.').every(part => /^[\p{L}\p{M}\p{N}!#$%&'*+/=?^_\x60{|}~-]+$/u.test(part)) ||
+      !/^[\p{L}\p{M}\p{N}.-]+$/u.test(domain)) {
+    return null;
+  }
+
+  const asciiDomain = domainToASCII(domain);
+  const labels = asciiDomain.split('.');
+  if (labels.length < 2 || !/[a-z]/.test(labels.at(-1)) ||
+      !labels.every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))) {
+    return null;
+  }
+
+  const email = local + '@' + asciiDomain;
+  return Buffer.byteLength(email) <= 254 ? email : null;
+}
+
 function validateUser(body, id) {
   checkFields(body, ['name', 'email']);
 
   const name = typeof body.name === 'string' ? body.name.trim() : '';
-  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const email = normalizeEmail(body.email);
   const errors = [];
 
   if (name.length < 1 || name.length > 100) {
     errors.push('name: требуется строка длиной от 1 до 100 символов.');
   }
-  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    errors.push('email: требуется корректный адрес длиной до 254 символов.');
+  if (!email) {
+    errors.push('email: требуется корректный адрес длиной до 254 байт.');
   }
   if (errors.length) {
     throw validationError(errors);
