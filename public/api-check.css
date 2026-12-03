@@ -1,0 +1,250 @@
+.api-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.api-controls {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.api-controls [hidden] {
+  display: none;
+}
+
+.api-toolbar,
+.api-editor-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.api-toolbar {
+  margin-bottom: 20px;
+}
+
+.api-token {
+  width: min(100%, 208px);
+}
+
+.api-resources,
+.api-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.api-resources button[aria-pressed="true"] {
+  color: #fff;
+  background: var(--link);
+  border-color: var(--link);
+}
+
+.api-layout {
+  display: grid;
+  grid-template-columns: minmax(166px, .7fr) minmax(0, 1.4fr) minmax(0, 1.1fr);
+  align-items: start;
+  gap: 16px;
+}
+
+.api-panel {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.api-panel h2 {
+  margin-bottom: 16px;
+}
+
+.api-id-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.api-editor-heading {
+  align-items: baseline;
+  margin-bottom: 6px;
+}
+
+.api-editor-heading label {
+  margin-bottom: 0;
+}
+
+.api-action {
+  gap: 7px;
+  padding: 8px 10px;
+  white-space: normal;
+}
+
+.api-action code,
+.api-editor-heading code {
+  font-size: .82em;
+  font-weight: 600;
+}
+
+.api-action code {
+  opacity: .8;
+}
+
+.api-samples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.api-samples button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+#api-body,
+.api-response-body {
+  font: 13px/1.5 ui-monospace, Consolas, monospace;
+  tab-size: 2;
+}
+
+#api-body {
+  background: var(--surface-hover);
+}
+
+.api-actions,
+.api-extra-methods {
+  margin-top: 14px;
+}
+
+.api-extra-methods summary {
+  color: var(--link);
+  cursor: pointer;
+}
+
+.api-records {
+  display: grid;
+  gap: 6px;
+  max-height: 390px;
+  margin: 12px -4px 0;
+  padding: 4px;
+  overflow: auto;
+  list-style: none;
+}
+
+.api-records button {
+  display: block;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.api-records button:hover,
+.api-records button[aria-pressed="true"] {
+  border-color: #9ab2c8;
+  background: #edf4fa;
+}
+
+.api-muted {
+  padding: 8px 0;
+  color: var(--muted);
+}
+
+.api-response-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.api-response-meta code {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.api-status {
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.api-status[data-kind="success"] {
+  background: #e7f5ed;
+  color: #17613d;
+}
+
+.api-status[data-kind="error"] {
+  background: #fcebea;
+  color: #952516;
+}
+
+.api-response-header {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font: 12px/1.5 ui-monospace, Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.api-response-body {
+  min-height: 210px;
+  max-height: 400px;
+  margin: 12px 0 0;
+  padding: 12px;
+  overflow: auto;
+  border-radius: 3px;
+  background: var(--surface);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 940px) {
+  .api-layout {
+    grid-template-columns: minmax(172px, .65fr) minmax(0, 1.35fr);
+  }
+
+  .api-response {
+    grid-column: 2;
+  }
+}
+
+@media (max-width: 680px) {
+  .api-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .api-response {
+    grid-column: auto;
+  }
+
+  .api-records {
+    max-height: 160px;
+  }
+}

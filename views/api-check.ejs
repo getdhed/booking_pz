@@ -1,0 +1,80 @@
+<%- include('partials/header', { pageStylesheet: '/public/api-check.css' }) %>
+<div class="page-heading api-heading">
+  <h1>Проверка API</h1>
+  <% if (!currentUser) { %><a href="/login">Войти на сайт</a><% } %>
+</div>
+<noscript><p>Для отправки запросов со страницы включите JavaScript в браузере.</p></noscript>
+<fieldset id="api-controls" class="api-controls" disabled>
+  <legend class="api-visually-hidden">Запросы к API</legend>
+  <div class="api-toolbar">
+    <div class="api-resources" role="group" aria-label="Ресурсы API">
+      <button class="button button-secondary" type="button" data-resource="rooms" aria-pressed="true">Комнаты</button>
+      <button class="button button-secondary" type="button" data-resource="users" aria-pressed="false">Пользователи</button>
+      <button class="button button-secondary" type="button" data-resource="bookings" aria-pressed="false">Бронирования</button>
+    </div>
+    <div class="api-token">
+      <label for="api-token">Токен для записи</label>
+      <input id="api-token" type="password" value="pz22-demo" autocomplete="off" spellcheck="false">
+    </div>
+  </div>
+
+  <div class="api-layout">
+    <section class="api-panel" aria-labelledby="api-list-title">
+      <h2 id="api-list-title">Записи</h2>
+      <button class="button button-secondary api-action" type="button" data-action="list">Список <code>GET</code></button>
+      <ul class="api-records" id="api-records">
+        <li class="api-muted">Загрузка списка…</li>
+      </ul>
+    </section>
+
+    <section class="api-panel api-request" aria-labelledby="api-request-title">
+      <h2 id="api-request-title">Запрос</h2>
+      <div class="api-id-row">
+        <div>
+          <label for="api-id">ID записи</label>
+          <input id="api-id" type="text" inputmode="numeric" placeholder="Например, 1" autocomplete="off">
+        </div>
+        <button class="button button-secondary api-action" type="button" data-action="read">Открыть <code>GET</code></button>
+      </div>
+
+      <div class="api-editor-heading">
+        <label for="api-body">Тело запроса <code>JSON</code></label>
+        <div class="api-samples">
+          <button type="button" data-example="create">Пример POST</button>
+          <button type="button" data-example="patch">Пример PATCH</button>
+        </div>
+      </div>
+      <textarea id="api-body" rows="8" spellcheck="false" aria-describedby="api-body-hint"></textarea>
+      <small id="api-body-hint">Для PUT укажите все обязательные поля. Для PATCH достаточно изменяемых полей.</small>
+
+      <div class="api-actions">
+        <button class="button api-action" type="button" data-action="create">Создать <code>POST</code></button>
+        <button class="button button-secondary api-action" type="button" data-action="replace">Заменить <code>PUT</code></button>
+        <button class="button button-secondary api-action" type="button" data-action="edit">Изменить <code>PATCH</code></button>
+        <button class="button button-danger api-action" type="button" data-action="delete">Удалить <code>DELETE</code></button>
+        <button class="button button-secondary api-action" type="button" data-action="roomBookings" data-extra="rooms">Бронирования комнаты <code>GET</code></button>
+        <button class="button button-secondary api-action" type="button" data-action="cancel" data-extra="bookings" hidden>Отменить бронь <code>POST</code></button>
+      </div>
+      <details class="api-extra-methods">
+        <summary>Другие методы</summary>
+        <div class="api-actions">
+          <button class="button button-secondary api-action" type="button" data-action="head">Заголовки <code>HEAD</code></button>
+          <button class="button button-secondary api-action" type="button" data-action="options">Допустимые методы <code>OPTIONS</code></button>
+        </div>
+        <small>При пустом ID запрос отправляется к списку.</small>
+      </details>
+    </section>
+
+    <section class="api-panel api-response" aria-labelledby="api-response-title">
+      <h2 id="api-response-title">Ответ</h2>
+      <div class="api-response-meta" role="status" aria-atomic="true">
+        <code id="api-request-path"></code>
+        <span class="api-status" id="api-status">Ожидание запроса</span>
+      </div>
+      <p class="api-response-header" id="api-response-header" hidden></p>
+      <pre class="api-response-body" id="api-response-body" tabindex="0" aria-label="Тело ответа"></pre>
+    </section>
+  </div>
+</fieldset>
+<script src="/public/api-check.js" defer></script>
+<%- include('partials/footer') %>

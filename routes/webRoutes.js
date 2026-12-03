@@ -17,6 +17,7 @@ function createWebRoutes() {
   router.get('/login/admin', (req, res) => res.redirect('/?auth=1&role=admin'));
   router.get('/login/user', (req, res) => res.redirect('/?auth=1&role=user'));
   router.get('/logout', (req, res) => res.redirect('/login'));
+  router.get('/api-check', (req, res) => res.render('api-check', { title: 'Проверка API' }));
 
   router.get('/', webAuth.requireUser, (req, res) => {
     res.render('index', { title: 'Переговорные комнаты', rooms: rooms.list() });
