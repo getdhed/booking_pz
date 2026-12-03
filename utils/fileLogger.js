@@ -3,18 +3,13 @@ const path = require('node:path');
 const util = require('node:util');
 
 const logFilePath = path.join(__dirname, '..', 'logs.txt');
-let fileErrorReported = false;
 
 function appendToFile(args) {
   try {
     const line = util.format(...args);
     fs.appendFileSync(logFilePath, `${line}\n`, 'utf8');
   } catch (error) {
-    // Logging must never terminate the web server.
-    if (!fileErrorReported) {
-      fileErrorReported = true;
-      console.error('Не удалось записать лог в файл:', error.message);
-    }
+    console.error('Не удалось записать лог в файл:', error.message);
   }
 }
 

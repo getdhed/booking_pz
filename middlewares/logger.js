@@ -9,7 +9,7 @@ const formatter = new Intl.DateTimeFormat('ru-RU', {
 function logger(req, res, next) {
   const timestamp = formatter.format(new Date()).replace(', ', ' ');
 
-  // Экранируем управляющие символы, чтобы один запрос всегда занимал одну строку лога.
+  // Экранируем управляющие символы
   const url = req.originalUrl.replace(/[\u0000-\u001f\u007f]/g, char =>
     `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
 

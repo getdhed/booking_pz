@@ -1,0 +1,10 @@
+<%- include('partials/header') %>
+<section class="error-panel">
+  <p class="error-code">Ошибка 409</p>
+  <h1>Комнату нельзя удалить</h1>
+  <p>У комнаты есть бронирования.</p>
+  <div class="error-actions">
+    <a class="button" href="/item/<%= room.id %><%= webQuery %>">Вернуться к комнате</a>
+  </div>
+</section>
+<%- include('partials/footer') %>

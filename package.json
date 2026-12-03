@@ -1,7 +1,7 @@
 {
-  "name": "pz21-middleware-ejs-postgres",
+  "name": "pz22-booking-api",
   "version": "1.0.0",
-  "description": "Практическое занятие: Express middleware, EJS и PostgreSQL через Sequelize",
+  "description": "Практическое занятие: REST API бронирования переговорных комнат",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
@@ -11,18 +11,14 @@
     "express",
     "ejs",
     "middleware",
-    "sequelize",
-    "postgresql"
+    "rest"
   ],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
-    "dotenv": "^17.4.2",
     "ejs": "^3.1.10",
-    "express": "^5.2.1",
-    "pg": "^8.23.0",
-    "sequelize": "^6.37.8"
+    "express": "^5.2.1"
   },
   "devDependencies": {
     "nodemon": "^3.1.14"

@@ -1,7 +1,11 @@
 <%- include('partials/header') %>
 <a class="back-link" href="/<%= webQuery %>">К списку комнат</a>
 <div class="page-heading"><h1>Добавить комнату</h1></div>
-<form class="form-panel" action="/add<%= webQuery %>" method="post">
+<form
+  class="form-panel"
+  action="/add<%= webQuery %>"
+  method="post"
+>
   <div class="field">
     <label for="name">Название <%= validation.name.required ? '*' : '' %></label>
     <textarea
@@ -66,6 +70,7 @@
         min="<%= validation.floor.min %>"
         max="<%= validation.floor.max %>"
         step="1"
+        data-max-digits="<%= String(validation.floor.max).length %>"
         <%= validation.floor.required ? 'required' : '' %>
       >
       <small>От <%= validation.floor.min %> до <%= validation.floor.max %></small>
@@ -80,6 +85,7 @@
         min="<%= validation.capacity.min %>"
         max="<%= validation.capacity.max %>"
         step="1"
+        data-max-digits="<%= String(validation.capacity.max).length %>"
         <%= validation.capacity.required ? 'required' : '' %>
       >
       <small>От <%= validation.capacity.min %> до <%= validation.capacity.max %> человек</small>

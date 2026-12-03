@@ -3,8 +3,16 @@
     document.querySelectorAll('textarea[data-autosize]')
   );
 
-  // Общее сообщение для стандартной браузерной валидации
-  const validationMessage = 'Введите корректное значение.';
+  const numericFields = Array.from(
+    document.querySelectorAll('input[type="number"][data-max-digits]')
+  );
+
+  const formFields = Array.from(
+    document.querySelectorAll('input, textarea, select')
+  );
+
+  // Единое сообщение для всех ошибок браузерной валидации
+  const validationMessage = 'Введите корректные значения.';
 
   function update(field) {
     const counter = document.getElementById(`${field.id}-count`);
@@ -23,7 +31,7 @@
     const minHeight = parseFloat(styles.minHeight);
     const maxHeight = parseFloat(styles.maxHeight);
 
-    // Сначала сбрасываем высоту, чтобы поле могло
+    // Сбрасываем высоту, чтобы textarea могла
     // как увеличиваться, так и уменьшаться.
     field.style.height = 'auto';
 
@@ -49,50 +57,56 @@
     field.addEventListener('input', () => update(field));
   });
 
-  // Единое сообщение для всех ошибок HTML-валидации:
-  // required, min, max, type, pattern и т.д.
-  document.addEventListener(
-    'invalid',
-    (event) => {
-      const field = event.target;
+  // Ограничение количества цифр в числовых полях
+  numericFields.forEach((field) => {
+    const maxDigits = Number(field.dataset.maxDigits);
+
+    field.addEventListener('input', () => {
+      if (field.value.length > maxDigits) {
+        field.value = field.value.slice(0, maxDigits);
+      }
+    });
+
+    field.addEventListener('paste', (event) => {
+      const pastedText =
+        event.clipboardData?.getData('text') || '';
 
       if (
-        field instanceof HTMLInputElement ||
-        field instanceof HTMLTextAreaElement ||
-        field instanceof HTMLSelectElement
+        pastedText.length > maxDigits ||
+        field.value.length + pastedText.length > maxDigits
       ) {
+        event.preventDefault();
         field.setCustomValidity(validationMessage);
+        field.reportValidity();
       }
-    },
-    true
-  );
-
-  // При изменении значения убираем старое custom-сообщение,
-  // чтобы браузер заново проверил реальные ограничения поля.
-  document.addEventListener('input', (event) => {
-    const field = event.target;
-
-    if (
-      field instanceof HTMLInputElement ||
-      field instanceof HTMLTextAreaElement ||
-      field instanceof HTMLSelectElement
-    ) {
-      field.setCustomValidity('');
-    }
+    });
   });
 
-  // Для select и некоторых других элементов полезно
-  // также очищать сообщение при change.
-  document.addEventListener('change', (event) => {
-    const field = event.target;
+  // Проверяем стандартные HTML-ограничения,
+  // но заменяем системный текст браузера своим.
+  function updateValidation(field) {
+    // Сначала убираем старое пользовательское сообщение.
+    field.setCustomValidity('');
 
-    if (
-      field instanceof HTMLInputElement ||
-      field instanceof HTMLTextAreaElement ||
-      field instanceof HTMLSelectElement
-    ) {
-      field.setCustomValidity('');
+    // После этого браузер снова проверяет:
+    // required, min, max, step, pattern и т.д.
+    if (!field.validity.valid) {
+      field.setCustomValidity(validationMessage);
     }
+  }
+
+  formFields.forEach((field) => {
+    field.addEventListener('input', () => {
+      updateValidation(field);
+    });
+
+    field.addEventListener('change', () => {
+      updateValidation(field);
+    });
+
+    field.addEventListener('invalid', () => {
+      field.setCustomValidity(validationMessage);
+    });
   });
 
   let pendingFrame;

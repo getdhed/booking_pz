@@ -48,31 +48,68 @@ function validateWebRoom(body) {
   }
 
   function integer(field, label) {
-    const rules = settings[field];
-    const value = body[field];
+  const rules = settings[field];
+  const value = body[field];
 
-    if ((value === undefined || value === null || value === '') && !rules.required) {
-      room[field] = null;
-      return;
-    }
-
-    const normalized = typeof value === 'string' ? value.trim() : value;
-
-    if ((typeof normalized !== 'string' && typeof normalized !== 'number') ||
-        (typeof normalized === 'string' && !/^-?\d+$/.test(normalized))) {
-      errors.push(`${label}: требуется целое число от ${rules.min} до ${rules.max}.`);
-      return;
-    }
-
-    const number = Number(normalized);
-
-    if (!Number.isSafeInteger(number) || number < rules.min || number > rules.max) {
-      errors.push(`${label}: требуется целое число от ${rules.min} до ${rules.max}.`);
-      return;
-    }
-
-    room[field] = number;
+  if (
+    (value === undefined || value === null || value === '') &&
+    !rules.required
+  ) {
+    room[field] = null;
+    return;
   }
+
+  const normalized =
+    typeof value === 'string'
+      ? value.trim()
+      : value;
+
+  if (
+    typeof normalized !== 'string' &&
+    typeof normalized !== 'number'
+  ) {
+    errors.push(
+      `${label}: требуется целое число от ${rules.min} до ${rules.max}.`
+    );
+    return;
+  }
+
+  if (typeof normalized === 'string') {
+    const maxLength = Math.max(
+      String(rules.min).length,
+      String(rules.max).length
+    );
+
+    if (normalized.length > maxLength) {
+      errors.push(
+        `${label}: требуется целое число от ${rules.min} до ${rules.max}.`
+      );
+      return;
+    }
+
+    if (!/^-?\d+$/.test(normalized)) {
+      errors.push(
+        `${label}: требуется целое число от ${rules.min} до ${rules.max}.`
+      );
+      return;
+    }
+  }
+
+  const number = Number(normalized);
+
+  if (
+    !Number.isSafeInteger(number) ||
+    number < rules.min ||
+    number > rules.max
+  ) {
+    errors.push(
+      `${label}: требуется целое число от ${rules.min} до ${rules.max}.`
+    );
+    return;
+  }
+
+  room[field] = number;
+}
 
   text('name', 'Название');
   text('roomNumber', 'Номер комнаты');
