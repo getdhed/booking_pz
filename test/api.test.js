@@ -1,8 +1,17 @@
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const { after, before, mock, test } = require('node:test');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const lockfile = require('proper-lockfile');
+const temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'pz22-test-'));
+process.env.BOOKING_STORE_PATH = path.join(temporaryDirectory, 'store.json');
+process.env.RATE_LIMIT_MAX = '1000';
 const app = require('../server');
 const { rooms } = require('../data/store');
+const createWriteRateLimit = require('../middlewares/rateLimit');
 const fileLogger = require('../utils/fileLogger');
 
 const token = process.env.API_TOKEN || 'pz22-demo';
@@ -27,12 +36,28 @@ after(async () => {
     await new Promise(resolve => server.close(resolve));
   }
   mock.restoreAll();
+  if (fs.existsSync(process.env.BOOKING_STORE_PATH)) fs.unlinkSync(process.env.BOOKING_STORE_PATH);
+  fs.rmdirSync(temporaryDirectory);
 });
 
 async function request(method, path, expected, options = {}) {
-  const { json, raw, authenticated = true, credential = path.startsWith('/users') ? superToken : token } = options;
+  const { raw, authenticated = true, credential = path.startsWith('/users') ? superToken : token } = options;
+  let { json } = options;
   const headers = {};
   if (authenticated) headers.Authorization = 'Bearer ' + credential;
+  // Старые сценарии CRUD отправляют текущую версию по умолчанию.
+  // Гонки и ошибки версий задают её явно.
+  if (!options.noRevision && /^\/(rooms|users|bookings)\/\d+(\/cancel)?$/.test(path) &&
+      (['PUT', 'PATCH', 'DELETE'].includes(method) || path.endsWith('/cancel'))) {
+    const recordPath = path.replace(/\/cancel$/, '');
+    const read = await fetch(baseUrl + recordPath);
+    const version = read.ok ? (await read.json()).revision : 0;
+    if (['PUT', 'PATCH'].includes(method) && json) {
+      json = { revision: version, ...json };
+    } else if (method === 'DELETE' || path.endsWith('/cancel')) {
+      path += '?revision=' + version;
+    }
+  }
   if (json !== undefined) headers['Content-Type'] = 'application/json';
   const response = await fetch(baseUrl + path, {
     method,
@@ -132,14 +157,15 @@ for (const [resource, initial, changes, invalid] of [
     assert.deepEqual((await request('GET', path, 200)).body, created);
 
     const { body: patched } = await request('PATCH', path, 200, { json: changes });
-    assert.deepEqual(patched, { ...created, ...changes });
-    assert.deepEqual((await request('PUT', path, 200, { json: initial })).body, created);
+    assert.deepEqual(patched, { ...created, ...changes, revision: 1 });
+    assert.deepEqual((await request('PUT', path, 200, { json: initial })).body, { ...created, revision: 2 });
     assert.equal((await request('DELETE', path, 204)).body, '');
 
     for (const method of ['GET', 'PUT', 'PATCH', 'DELETE']) {
       const options = ['PUT', 'PATCH'].includes(method) ? { json: initial } : {};
-      const { body } = await request(method, path, 404, options);
-      assert.equal(body.error.code, 'not_found');
+      const updating = ['PUT', 'PATCH'].includes(method);
+      const { body } = await request(method, path, updating ? 409 : 404, options);
+      assert.equal(body.error.code, updating ? 'stale_revision' : 'not_found');
     }
 
     const { body: replacement } = await request('POST', resource, 201, { json: initial });
@@ -263,7 +289,7 @@ test('Одновременная бронь, отмена и повторное 
   for (const { id } of [created, adjacent, successor]) {
     await request('DELETE', '/bookings/' + id, 204);
   }
-  await request('POST', path + '/cancel', 404);
+  await request('POST', path + '/cancel', 409);
 });
 
 test('Внутренняя ошибка возвращает безопасный JSON и сервер продолжает отвечать', async t => {
@@ -274,4 +300,191 @@ test('Внутренняя ошибка возвращает безопасны�
   const { body } = await request('GET', '/rooms/1', 500);
   assert.deepEqual(body, { error: { code: 'internal_error', message: 'Внутренняя ошибка сервера.' } });
   await request('GET', '/rooms/1', 200);
+});
+
+test('Оптимистическая блокировка всех ресурсов и сохранение отклонённых правок', async () => {
+  for (const [resource, initial, changesA, changesB] of [
+    ['/rooms', room, { capacity: 22 }, { capacity: 33 }],
+    ['/users', user, { name: 'Автор А' }, { name: 'Автор Б' }],
+    ['/bookings', booking, { endsAt: '2035-06-15T11:15:00Z' }, { endsAt: '2035-06-15T11:30:00Z' }]
+  ]) {
+    const { body: created } = await request('POST', resource, 201, { json: initial });
+    const recordPath = resource + '/' + created.id;
+    await request('PATCH', recordPath, 400, { json: changesA, noRevision: true });
+    await request('DELETE', recordPath, 400, { noRevision: true });
+    const writes = await Promise.all([changesA, changesB].map(change =>
+      fetch(baseUrl + recordPath, {
+        method: 'PATCH',
+        headers: {
+          Authorization: 'Bearer ' + (resource === '/users' ? superToken : token),
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ ...change, revision: 0 })
+      })
+    ));
+    assert.deepEqual(writes.map(result => result.status).sort(), [200, 409]);
+    const current = await writes.find(result => result.ok).json();
+    const rejected = await writes.find(result => !result.ok).json();
+    assert.equal(current.revision, 1);
+    assert.equal(rejected.error.code, 'stale_revision');
+    assert.deepEqual(rejected.error.details.current, current);
+    assert.deepEqual(rejected.error.details.base, created);
+    assert.deepEqual((await request('GET', recordPath, 200)).body, current);
+    const { body: history } = await request('GET', recordPath + '/history', 200);
+    assert.equal(history[0].archiveId, rejected.error.details.archiveId);
+    assert.deepEqual(history[1].before, created);
+    await request('GET', recordPath + '/history', 401, { authenticated: false });
+    if (resource === '/users') await request('GET', recordPath + '/history', 403, { credential: token });
+
+    await request('DELETE', recordPath + '?revision=0', 409);
+    assert.deepEqual((await request('GET', recordPath, 200)).body, current);
+    if (resource === '/bookings') await request('POST', recordPath + '/cancel?revision=0', 409);
+    await request('DELETE', recordPath + '?revision=1', 204);
+    const gone = await request('PATCH', recordPath, 409, { json: { ...changesA, revision: 1 }, noRevision: true });
+    assert.equal(gone.body.error.details.current, null);
+    assert.deepEqual(gone.body.error.details.attempted, changesA);
+    const archived = (await request('GET', recordPath + '/history', 200)).body;
+    assert.equal(archived[0].operation, 'conflict');
+    assert.equal(archived[1].operation, 'delete');
+    assert.deepEqual(archived[1].before, current);
+  }
+});
+
+test('Поиск, фильтрация, сортировка, пагинация и проверка query', async () => {
+  const { body } = await request('GET', '/rooms?location=' + encodeURIComponent('Главный корпус') + '&sort=capacity&order=desc&limit=1', 200);
+  assert.equal(body.meta.total, 2);
+  assert.equal(body.data[0].capacity, 12);
+  assert.equal((await request('GET', '/rooms?q=' + encodeURIComponent('альфа'), 200)).body.data[0].id, 1);
+  assert.equal((await request('GET', '/bookings?roomId=1&status=active', 200)).body.meta.total, 1);
+  assert.equal((await request('GET', '/users/1/bookings', 200)).body[0].id, 1);
+  assert.equal((await request('GET', '/users?page=100', 200)).body.data.length, 0);
+  for (const query of ['page=0', 'limit=51', 'sort=unknown', 'order=sideway', 'q=a&q=b', 'floor=-1', 'unknown=1']) {
+    await request('GET', '/rooms?' + query, 400);
+  }
+});
+
+test('Одновременное удаление комнаты и создание брони сохраняют целостность связей', async () => {
+  const { body: created } = await request('POST', '/rooms', 201, { json: room });
+  const roomPath = '/rooms/' + created.id;
+  const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' };
+  const [deletion, reservation] = await Promise.all([
+    fetch(baseUrl + roomPath + '?revision=0', { method: 'DELETE', headers }),
+    fetch(baseUrl + '/bookings', { method: 'POST', headers, body: JSON.stringify({ ...booking, roomId: created.id }) })
+  ]);
+  if (deletion.status === 204) {
+    assert.equal(reservation.status, 400);
+    await request('GET', roomPath, 404);
+  } else {
+    assert.equal(deletion.status, 409);
+    assert.equal(reservation.status, 201);
+    const reserved = await reservation.json();
+    assert.equal((await request('GET', roomPath + '/bookings', 200)).body[0].id, reserved.id);
+    await request('DELETE', '/bookings/' + reserved.id, 204);
+    await request('DELETE', roomPath, 204);
+  }
+});
+
+test('Swagger описывает операции, а ограничение частоты не блокирует чтение', async () => {
+  const docs = await fetch(siteUrl + '/api-docs/');
+  assert.equal(docs.status, 200);
+  assert.match(await docs.text(), /Swagger UI/);
+  const specification = await (await fetch(siteUrl + '/openapi.json')).json();
+  for (const resource of ['rooms', 'users', 'bookings']) {
+    assert.ok(specification.paths['/' + resource].post);
+    for (const method of ['get', 'put', 'patch', 'delete']) {
+      assert.ok(specification.paths['/' + resource + '/{id}'][method]);
+    }
+    assert.ok(specification.paths['/' + resource + '/{id}/history'].get);
+  }
+  const limit = createWriteRateLimit({ max: 1, windowMs: 20000 });
+  const headers = {};
+  const response = { set(key, value) { headers[key] = value; } };
+  const invoke = method => new Promise(resolve => limit({ method, ip: 'test-ip' }, response, resolve));
+  assert.equal(await invoke('PATCH'), undefined);
+  const blocked = await invoke('DELETE');
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.code, 'rate_limit');
+  assert.ok(Number(headers['Retry-After']) > 0);
+  assert.equal(await invoke('GET'), undefined);
+});
+
+test('Две сессии редактируют комнату, незатронутые поля сохраняются вместе с правками', async () => {
+  const { body: created } = await request('POST', '/rooms', 201, { json: room });
+  const recordPath = '/rooms/' + created.id;
+  const first = await login('admin', token);
+  const second = await login('admin', token);
+  const editPath = siteUrl + '/item/' + created.id + '/edit';
+  for (const cookie of [first, second]) {
+    const form = await fetch(editPath, { headers: { Cookie: cookie } });
+    assert.equal(form.status, 200);
+    assert.match(await form.text(), /name="revision" value="0"/);
+  }
+  const submit = (cookie, fields) => fetch(editPath, {
+    method: 'POST', headers: { Cookie: cookie },
+    body: new URLSearchParams({ ...room, description: '', ...fields }),
+    redirect: 'manual'
+  });
+  assert.equal((await submit(first, { capacity: 30, revision: 0 })).status, 303);
+  const conflict = await submit(second, { name: 'Правка второго', revision: 0 });
+  assert.equal(conflict.status, 409);
+  const html = await conflict.text();
+  assert.match(html, /Исходные правки в архиве/);
+  assert.match(html, /Правка второго/);
+  assert.match(html, /value="30"/);
+  assert.match(html, /name="revision" value="1"/);
+  assert.equal((await submit(second, { name: 'Правка второго', capacity: 30, revision: 1 })).status, 303);
+  const merged = (await request('GET', recordPath, 200)).body;
+  assert.equal(merged.name, 'Правка второго');
+  assert.equal(merged.capacity, 30);
+  assert.equal(merged.revision, 2);
+  const staleDelete = await fetch(siteUrl + '/item/' + created.id + '/delete', {
+    method: 'POST', headers: { Cookie: first }, body: new URLSearchParams({ revision: 1 }), redirect: 'manual'
+  });
+  assert.equal(staleDelete.status, 409);
+  const archive = await fetch(siteUrl + '/archive?roomId=' + created.id, { headers: { Cookie: second } });
+  assert.match(await archive.text(), /Отклонённый запрос/);
+  await request('DELETE', recordPath + '?revision=2', 204);
+});
+
+test('Снимок сохраняется между процессами, сбой записи не меняет данные и архив', async t => {
+  const { body: created } = await request('POST', '/rooms', 201, { json: room });
+  const recordPath = '/rooms/' + created.id;
+  const updated = (await request('PATCH', recordPath, 200, { json: { capacity: 44 } })).body;
+  const history = (await request('GET', recordPath + '/history', 200)).body;
+  const readFromNewProcess = () => JSON.parse(execFileSync(process.execPath, ['-e',
+    'const { rooms } = require("./data/store"); console.log(JSON.stringify({ records: rooms.list(), history: rooms.history() }));'
+  ], { cwd: path.join(__dirname, '..'), encoding: 'utf8' }));
+  const restarted = readFromNewProcess();
+  assert.deepEqual(restarted.records.find(item => item.id === created.id), updated);
+  assert.ok(restarted.history.some(event => event.archiveId === history[0].archiveId));
+  t.mock.method(fileLogger, 'error', () => {});
+  const rename = t.mock.method(fs, 'renameSync', () => { throw new Error('test disk failure'); }, { times: 1 });
+  await request('PATCH', recordPath, 500, { json: { capacity: 55 } });
+  rename.mock.restore();
+  assert.deepEqual((await request('GET', recordPath, 200)).body, updated);
+  assert.deepEqual((await request('GET', recordPath + '/history', 200)).body, history);
+  assert.deepEqual(readFromNewProcess().records.find(item => item.id === created.id), updated);
+  await request('DELETE', recordPath, 204);
+});
+
+test('Блокировка и внешний сбой файла исключают перезапись снимка', async t => {
+  const snapshot = fs.readFileSync(process.env.BOOKING_STORE_PATH, 'utf8');
+  t.mock.method(fileLogger, 'error', () => {});
+  const release = lockfile.lockSync(process.env.BOOKING_STORE_PATH, { realpath: false, stale: 60000 });
+  try {
+    const response = await request('POST', '/rooms', 503, { json: room });
+    assert.equal(response.body.error.code, 'storage_busy');
+    assert.equal(fs.readFileSync(process.env.BOOKING_STORE_PATH, 'utf8'), snapshot);
+  } finally {
+    release();
+  }
+  try {
+    fs.writeFileSync(process.env.BOOKING_STORE_PATH, '{');
+    await request('GET', '/rooms', 500);
+    await request('POST', '/rooms', 500, { json: room });
+    assert.equal(fs.readFileSync(process.env.BOOKING_STORE_PATH, 'utf8'), '{');
+  } finally {
+    fs.writeFileSync(process.env.BOOKING_STORE_PATH, snapshot);
+  }
+  await request('GET', '/rooms', 200);
 });

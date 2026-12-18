@@ -1,4 +1,5 @@
 const { domainToASCII } = require('node:url');
+const { isDeepStrictEqual } = require('node:util');
 const roomSettings = require('../config/validationSettings').room;
 const validateWebRoom = require('./webRoom');
 const { rooms, users, bookings, roomNumberInUse } = require('../data/store');
@@ -147,4 +148,18 @@ function validateBooking(body, id) {
   return { roomId, userId, startsAt, endsAt, status };
 }
 
-module.exports = { isValidId, validateRoom, validateUser, validateBooking };
+function validateStoredResources() {
+  for (const [collection, validate] of [
+    [rooms, validateRoom], [users, validateUser], [bookings, validateBooking]
+  ]) {
+    for (const { id, revision, ...values } of collection.list()) {
+      try {
+        if (!isDeepStrictEqual(values, validate(values, id))) throw new Error('Поля записи не нормализованы.');
+      } catch (error) {
+        throw new Error('Некорректная запись хранилища ID ' + id + ': ' + error.message, { cause: error });
+      }
+    }
+  }
+}
+
+module.exports = { isValidId, validateRoom, validateUser, validateBooking, validateStoredResources };

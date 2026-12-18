@@ -1,11 +1,29 @@
 <%- include('partials/header') %>
-<a class="back-link" href="/">К списку комнат</a>
-<div class="page-heading"><h1>Добавить комнату</h1></div>
+<a class="back-link" href="<%= room ? '/item/' + room.id : '/' %>"><%= room ? 'К карточке комнаты' : 'К списку комнат' %></a>
+<div class="page-heading"><h1><%= title %></h1></div>
+<% if (errors.length) { %>
+  <section class="form-warning" role="alert">
+    <% for (const error of errors) { %><p><%= error %></p><% } %>
+    <% if (conflict) { %>
+      <a href="/archive?roomId=<%= room.id %>#<%= conflict.archiveId %>">Исходные правки в архиве</a>
+      <h2>Актуальная версия <%= room.revision %></h2>
+      <dl class="facts">
+        <% for (const [field, label] of [['name','Название'], ['roomNumber','Номер'], ['location','Расположение'], ['floor','Этаж'], ['capacity','Вместимость'], ['description','Описание']]) { %>
+          <div><dt><%= label %></dt><dd><%= room[field] %></dd></div>
+        <% } %>
+      </dl>
+      <p>Ниже — ваши предложенные значения. Поля, которые вы не меняли, обновлены из актуальной версии.</p>
+    <% } %>
+  </section>
+<% } %>
+<% if (room) { %><p id="room-sync-note" class="form-warning" role="status" hidden></p><% } %>
 <form
   class="form-panel"
-  action="/add"
+  action="<%= room ? '/item/' + room.id + '/edit' : '/add' %>"
   method="post"
+  <% if (room) { %>data-room-edit="<%= room.id %>"<% } %>
 >
+  <% if (room) { %><input type="hidden" name="revision" value="<%= revision %>"><p>Вы редактируете версию <%= revision %>.</p><% } %>
   <div class="field">
     <label for="name">Название <%= validation.name.required ? '*' : '' %></label>
     <textarea
@@ -17,7 +35,7 @@
       <%= validation.name.required ? 'required' : '' %>
       data-autosize
       aria-describedby="name-hint name-count"
-    ></textarea>
+    ><%= values.name ?? '' %></textarea>
     <div class="field-hint">
       <small id="name-hint">От <%= validation.name.minLength %> до <%= validation.name.maxLength %> символов</small>
       <span class="field-counter" id="name-count" hidden></span>
@@ -36,7 +54,7 @@
         <%= validation.roomNumber.required ? 'required' : '' %>
         data-autosize
         aria-describedby="roomNumber-hint roomNumber-count"
-      ></textarea>
+      ><%= values.roomNumber ?? '' %></textarea>
       <div class="field-hint">
         <small id="roomNumber-hint">От <%= validation.roomNumber.minLength %> до <%= validation.roomNumber.maxLength %> символов</small>
         <span class="field-counter" id="roomNumber-count" hidden></span>
@@ -54,7 +72,7 @@
         <%= validation.location.required ? 'required' : '' %>
         data-autosize
         aria-describedby="location-hint location-count"
-      ></textarea>
+      ><%= values.location ?? '' %></textarea>
       <div class="field-hint">
         <small id="location-hint">От <%= validation.location.minLength %> до <%= validation.location.maxLength %> символов</small>
         <span class="field-counter" id="location-count" hidden></span>
@@ -67,6 +85,7 @@
         id="floor"
         name="floor"
         type="number"
+        value="<%= values.floor ?? '' %>"
         min="<%= validation.floor.min %>"
         max="<%= validation.floor.max %>"
         step="1"
@@ -82,6 +101,7 @@
         id="capacity"
         name="capacity"
         type="number"
+        value="<%= values.capacity ?? '' %>"
         min="<%= validation.capacity.min %>"
         max="<%= validation.capacity.max %>"
         step="1"
@@ -103,7 +123,7 @@
       <%= validation.description.required ? 'required' : '' %>
       data-autosize
       aria-describedby="description-hint description-count"
-    ></textarea>
+    ><%= values.description ?? '' %></textarea>
     <div class="field-hint">
       <small id="description-hint"><%= validation.description.required ? '' : 'Необязательно. ' %>До <%= validation.description.maxLength %> символов</small>
       <span class="field-counter" id="description-count" hidden></span>
@@ -111,8 +131,8 @@
   </div>
 
   <div class="form-actions">
-    <button class="button" type="submit">Добавить</button>
-    <a class="button button-secondary" href="/">Отмена</a>
+    <button class="button" type="submit"><%= conflict ? 'Сохранить после сравнения' : room ? 'Сохранить изменения' : 'Добавить' %></button>
+    <a class="button button-secondary" href="<%= room ? '/item/' + room.id : '/' %>">Отмена</a>
   </div>
 </form>
 <script src="/public/form.js" defer></script>

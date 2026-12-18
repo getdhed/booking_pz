@@ -29,9 +29,11 @@
 
           <% if (canManageRooms) { %>
             <a href="/add">Добавить комнату</a>
+            <a href="/archive">Архив</a>
           <% } %>
 
           <a href="/api-check">Проверка API</a>
+          <a href="/api-docs">Swagger</a>
           <% if (canManageUsers) { %>
             <a href="/api-check?resource=users">Управление пользователями</a>
           <% } %>
@@ -46,6 +48,7 @@
         <% if (!currentUser) { %>
           <nav aria-label="Разделы сайта">
             <a href="/api-check">Проверка API</a>
+            <a href="/api-docs">Swagger</a>
           </nav>
         <% } %>
 

@@ -24,7 +24,10 @@
   <div class="api-layout">
     <section class="api-panel" aria-labelledby="api-list-title">
       <h2 id="api-list-title">Записи</h2>
+      <label for="api-query">Параметры списка</label>
+      <input id="api-query" type="text" placeholder="q=Альфа&amp;page=1&amp;limit=10">
       <button class="button button-secondary api-action" type="button" data-action="list">Список <code>GET</code></button>
+      <p class="api-muted" id="api-page-meta" hidden></p>
       <ul class="api-records" id="api-records">
         <li class="api-muted">Загрузка списка…</li>
       </ul>
@@ -41,6 +44,8 @@
       </div>
 
       <div data-write hidden>
+        <label for="api-revision">Версия для DELETE и отмены брони</label>
+        <input id="api-revision" type="text" inputmode="numeric" placeholder="Получается при GET">
         <div class="api-editor-heading">
           <label for="api-body">Тело запроса <code>JSON</code></label>
           <div class="api-samples">
@@ -49,7 +54,7 @@
           </div>
         </div>
         <textarea id="api-body" rows="8" spellcheck="false" aria-describedby="api-body-hint"></textarea>
-        <small id="api-body-hint">Для PUT укажите все обязательные поля. Для PATCH достаточно изменяемых полей.</small>
+        <small id="api-body-hint">PUT и PATCH требуют revision в JSON. POST не принимает revision.</small>
       </div>
 
       <div class="api-actions">
@@ -58,7 +63,10 @@
         <button class="button button-secondary api-action" type="button" data-action="edit" data-write hidden>Изменить <code>PATCH</code></button>
         <button class="button button-danger api-action" type="button" data-action="delete" data-write hidden>Удалить <code>DELETE</code></button>
         <button class="button button-secondary api-action" type="button" data-action="roomBookings" data-extra="rooms" hidden>Бронирования комнаты <code>GET</code></button>
+        <button class="button button-secondary api-action" type="button" data-action="roomBookings" data-extra="users" hidden>Бронирования пользователя <code>GET</code></button>
         <button class="button button-secondary api-action" type="button" data-action="cancel" data-extra="bookings" data-write hidden>Отменить бронь <code>POST</code></button>
+        <button class="button button-secondary api-action" type="button" data-action="history" data-write hidden>Архив записи <code>GET</code></button>
+        <button class="button button-secondary api-action" type="button" data-action="allHistory" data-write hidden>Весь архив <code>GET</code></button>
       </div>
       <details class="api-extra-methods">
         <summary>Другие методы</summary>
@@ -77,6 +85,12 @@
         <span class="api-status" id="api-status">Ожидание запроса</span>
       </div>
       <p class="api-response-header" id="api-response-header" hidden></p>
+      <div class="api-conflict" id="api-conflict" role="alert" hidden>
+        <strong>Конфликт версий</strong>
+        <p id="api-conflict-message"></p>
+        <a id="api-conflict-archive" href="/archive" hidden>Открыть архив комнаты</a>
+        <button class="button button-secondary" type="button" id="api-rebase" hidden>Подготовить повторное сохранение</button>
+      </div>
       <pre class="api-response-body" id="api-response-body" tabindex="0" aria-label="Тело ответа"></pre>
     </section>
   </div>

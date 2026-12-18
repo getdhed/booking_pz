@@ -6,9 +6,46 @@ const webAuth = require('../middlewares/webAuth');
 const { startSession, endSession } = require('../middlewares/webSession');
 const { loginOptions, matchesToken } = require('../config/access');
 const validationSettings = require('../config/validationSettings');
+const { parseId, parseRevision } = require('../controllers/apiController');
 
 function readRoom(id) {
-  return /^[1-9]\d*$/.test(id) ? rooms.get(Number(id)) : undefined;
+  return rooms.get(parseId(id));
+}
+
+const roomFields = Object.keys(validationSettings.room);
+const parseForm = express.urlencoded({ extended: false, limit: '16kb', parameterLimit: 20 });
+
+function roomForm(req, res, options = {}) {
+  const { room = null, values = room || {}, errors = [], conflict = null, status = 200, revision = room?.revision } = options;
+  return res.status(status).render('add', {
+    title: room ? 'Редактировать комнату' : 'Добавить комнату',
+    validation: validationSettings.room, room, values, errors, conflict, revision
+  });
+}
+
+function submittedRoom(body) {
+  return Object.fromEntries(roomFields.map(field => [field, body?.[field] ?? '']));
+}
+
+function validateRoomForm(body, id) {
+  const checked = validateWebRoom(body);
+  if (!checked.errors.length && roomNumberInUse(checked.room.roomNumber, id)) {
+    return { ...checked, errors: ['Комната с таким номером уже существует.'], status: 409 };
+  }
+  return { ...checked, status: 400 };
+}
+
+function unchangedField(value, base) {
+  if (typeof value !== 'string') return false;
+  const normalized = value.replace(/\r\n?/g, '\n').trim();
+  if (typeof base === 'number' && /^-?\d+$/.test(normalized)) return Number(normalized) === base;
+  return normalized === String(base ?? '');
+}
+
+function renderConflict(res, error, id) {
+  return res.status(409).render('409', {
+    title: 'Конфликт изменений', roomId: id, error, room: error.details?.current
+  });
 }
 
 function createWebRoutes() {
@@ -64,24 +101,18 @@ function createWebRoutes() {
   });
 
   router.get('/add', webAuth.requireUser, webAuth.requireAdmin, (req, res) => {
-    res.render('add', {
-      title: 'Добавить комнату',
-      validation: validationSettings.room
-    });
+    roomForm(req, res);
   });
 
   router.post('/add',
     webAuth.requireUser,
     webAuth.requireAdmin,
     webAuth.requireSameOrigin,
-    express.urlencoded({ extended: false, limit: '16kb', parameterLimit: 20 }),
+    parseForm,
     (req, res) => {
-      const { errors, room } = validateWebRoom(req.body);
-      if (!errors.length && roomNumberInUse(room.roomNumber)) {
-        errors.push('Комната с таким номером уже существует.');
-      }
+      const { errors, room, status } = validateRoomForm(req.body);
       if (errors.length) {
-        return res.status(400).render('400', { title: 'Проверьте данные', errors });
+        return roomForm(req, res, { values: submittedRoom(req.body), errors, status });
       }
 
       rooms.create(room);
@@ -89,20 +120,74 @@ function createWebRoutes() {
     }
   );
 
+  router.get('/item/:id/edit', webAuth.requireUser, webAuth.requireAdmin, (req, res) => {
+    const room = readRoom(req.params.id);
+    if (!room) return res.status(404).render('404', { title: 'Комната не найдена' });
+    return roomForm(req, res, { room });
+  });
+
+  router.post('/item/:id/edit', webAuth.requireUser, webAuth.requireAdmin, webAuth.requireSameOrigin, parseForm, (req, res) => {
+    const id = parseId(req.params.id);
+    const values = submittedRoom(req.body);
+    const revision = parseRevision(req.body?.revision, true);
+    let current;
+    try {
+      current = rooms.assertRevision(id, revision, 'put', req.webUser.role, values);
+    } catch (error) {
+      if (error.code !== 'stale_revision') throw error;
+      const { current: latest, base } = error.details;
+      if (!latest) return renderConflict(res, error, id);
+
+      // Трёхстороннее сравнение: поля, которые автор не менял,
+      // берём из текущей версии; введённые правки оставляем в форме.
+      const merged = { ...values };
+      if (base) {
+        for (const field of roomFields) {
+          if (unchangedField(values[field], base[field])) merged[field] = latest[field];
+        }
+      }
+      return roomForm(req, res, {
+        room: latest, values: merged, status: 409,
+        errors: [error.message, 'Сравните актуальные данные и предложенные значения перед повторным сохранением.'],
+        conflict: error.details
+      });
+    }
+
+    const checked = validateRoomForm(values, id);
+    if (checked.errors.length) {
+      return roomForm(req, res, { room: current, values, errors: checked.errors, status: checked.status });
+    }
+    rooms.replace(id, checked.room, current, req.webUser.role);
+    return res.redirect(303, '/item/' + id);
+  });
+
+  router.get('/archive', webAuth.requireUser, webAuth.requireAdmin, (req, res) => {
+    const id = req.query.roomId === undefined ? undefined : parseId(req.query.roomId);
+    res.render('archive', { title: 'Архив комнат', events: rooms.history(id), roomId: id });
+  });
+
   router.get('/error', webAuth.requireUser, webAuth.requireAdmin, (req, res, next) => {
     next(new Error('Учебная проверка страницы 500'));
   });
 
-  router.post('/item/:id/delete', webAuth.requireUser, webAuth.requireAdmin, webAuth.requireSameOrigin, (req, res) => {
-    const room = readRoom(req.params.id);
-    if (!room) {
-      return res.status(404).render('404', { title: 'Комната не найдена' });
+  router.post('/item/:id/delete', webAuth.requireUser, webAuth.requireAdmin, webAuth.requireSameOrigin, parseForm, (req, res) => {
+    const id = parseId(req.params.id);
+    const revision = parseRevision(req.body?.revision, true);
+    let room;
+    try {
+      room = rooms.assertRevision(id, revision, 'delete', req.webUser.role);
+    } catch (error) {
+      if (error.code === 'stale_revision') return renderConflict(res, error, id);
+      throw error;
     }
     if (hasRoomBookings(room.id)) {
-      return res.status(409).render('409', { title: 'Комнату нельзя удалить', room });
+      return res.status(409).render('409', {
+        title: 'Комнату нельзя удалить', room, roomId: id,
+        error: { message: 'У комнаты есть бронирования.' }
+      });
     }
 
-    rooms.remove(room.id);
+    rooms.remove(room.id, room, req.webUser.role);
     return res.redirect(303, '/');
   });
 

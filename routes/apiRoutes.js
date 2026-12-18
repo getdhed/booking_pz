@@ -3,8 +3,9 @@ const { rooms, users, bookings } = require('../data/store');
 const { validateRoom, validateUser, validateBooking } = require('../validation/apiResources');
 const requireWriteAccess = require('../middlewares/apiAuth');
 const { ApiError } = require('../middlewares/apiErrors');
+const createWriteRateLimit = require('../middlewares/rateLimit');
 const {
-  createCrudController, checkRoomDeletion, checkUserDeletion, listRoomBookings, cancelBooking
+  createCrudController, checkRoomDeletion, checkUserDeletion, listRoomBookings, listUserBookings, cancelBooking
 } = require('../controllers/apiController');
 
 const parseJson = express.json({ limit: '16kb' });
@@ -39,6 +40,13 @@ function crudRoutes(resource, controller) {
     .post(authorizeWrite, requireJson, controller.create)
     .all(handleOtherMethods('GET, HEAD, OPTIONS, POST'));
 
+  router.route('/history')
+    .get(authorizeWrite, controller.history)
+    .all(handleOtherMethods('GET, HEAD, OPTIONS'));
+  router.route('/:id/history')
+    .get(authorizeWrite, controller.history)
+    .all(handleOtherMethods('GET, HEAD, OPTIONS'));
+
   router.route('/:id')
     .get(controller.get)
     .put(authorizeWrite, requireJson, controller.replace)
@@ -50,15 +58,19 @@ function crudRoutes(resource, controller) {
 }
 
 const apiRoutes = express.Router();
+apiRoutes.use(createWriteRateLimit());
 
 apiRoutes.route('/rooms/:id/bookings')
   .get(listRoomBookings)
   .all(handleOtherMethods('GET, HEAD, OPTIONS'));
+apiRoutes.route('/users/:id/bookings')
+  .get(listUserBookings)
+  .all(handleOtherMethods('GET, HEAD, OPTIONS'));
 apiRoutes.route('/bookings/:id/cancel')
   .post(requireWriteAccess('bookings'), cancelBooking)
   .all(handleOtherMethods('OPTIONS, POST'));
-apiRoutes.use('/rooms', crudRoutes('rooms', createCrudController(rooms, validateRoom, checkRoomDeletion)));
-apiRoutes.use('/users', crudRoutes('users', createCrudController(users, validateUser, checkUserDeletion)));
-apiRoutes.use('/bookings', crudRoutes('bookings', createCrudController(bookings, validateBooking)));
+apiRoutes.use('/rooms', crudRoutes('rooms', createCrudController('rooms', rooms, validateRoom, checkRoomDeletion)));
+apiRoutes.use('/users', crudRoutes('users', createCrudController('users', users, validateUser, checkUserDeletion)));
+apiRoutes.use('/bookings', crudRoutes('bookings', createCrudController('bookings', bookings, validateBooking)));
 
 module.exports = apiRoutes;

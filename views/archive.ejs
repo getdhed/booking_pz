@@ -1,0 +1,24 @@
+<%- include('partials/header') %>
+<div class="page-heading">
+  <h1>Архив комнат<%= roomId ? ' · №' + roomId : '' %></h1>
+  <% if (roomId) { %><a href="/archive">Все записи</a><% } %>
+</div>
+<p>Здесь доступны предыдущие версии, удалённые комнаты и отклонённые правки.</p>
+<% if (!events.length) { %><p>История пока пуста.</p><% } %>
+<% for (const event of events) { %>
+  <article class="archive-event" id="<%= event.archiveId %>">
+    <h2><%= ({ conflict: 'Конфликт изменений', update: 'Изменение', delete: 'Удаление' })[event.operation] || event.operation %> · комната №<%= event.recordId %></h2>
+    <p><time datetime="<%= event.timestamp %>"><%= new Date(event.timestamp).toLocaleString('ru-RU', { timeZone: 'Europe/Minsk' }) %></time> · <%= event.actor %></p>
+    <div class="archive-columns">
+      <% if (event.operation === 'conflict') { %>
+        <div><h3>Версия автора <%= event.expectedRevision %></h3><pre><%= JSON.stringify(event.base, null, 2) %></pre></div>
+        <div><h3>Актуальная версия при конфликте</h3><pre><%= JSON.stringify(event.current, null, 2) %></pre></div>
+        <div><h3>Отклонённый запрос (<%= event.attemptedOperation %>)</h3><pre><%= JSON.stringify(event.attempted, null, 2) %></pre></div>
+      <% } else { %>
+        <div><h3>Предыдущая версия</h3><pre><%= JSON.stringify(event.before, null, 2) %></pre></div>
+        <div><h3><%= event.after ? 'После изменения' : 'Удалена' %></h3><pre><%= JSON.stringify(event.after, null, 2) %></pre></div>
+      <% } %>
+    </div>
+  </article>
+<% } %>
+<%- include('partials/footer') %>

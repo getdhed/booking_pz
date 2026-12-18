@@ -1,33 +1,12 @@
-function createCollection(initialRecords = []) {
-  const records = [...initialRecords];
-  let nextId = records.length + 1;
+const fs = require('node:fs');
+const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+const { isDeepStrictEqual } = require('node:util');
+const lockfile = require('proper-lockfile');
+const { ApiError, notFound } = require('../middlewares/apiErrors');
+const fileLogger = require('../utils/fileLogger');
 
-  return {
-    list() {
-      return [...records];
-    },
-    get(id) {
-      return records.find(record => record.id === id);
-    },
-    create(values) {
-      const record = { id: nextId++, ...values };
-      records.push(record);
-      return record;
-    },
-    replace(id, values) {
-      const index = records.findIndex(record => record.id === id);
-      const record = { id, ...values };
-      records[index] = record;
-      return record;
-    },
-    remove(id) {
-      const index = records.findIndex(record => record.id === id);
-      records.splice(index, 1);
-    }
-  };
-}
-
-const rooms = createCollection([
+const seedRooms = [
   {
     id: 1,
     name: 'Переговорная «Альфа»',
@@ -55,13 +34,13 @@ const rooms = createCollection([
     capacity: 20,
     description: 'Комната для семинаров, совместной работы и больших встреч.'
   }
-]);
+];
 
-const users = createCollection([
+const seedUsers = [
   { id: 1, name: 'Анна Волкова', email: 'anna@example.com' }
-]);
+];
 
-const bookings = createCollection([
+const seedBookings = [
   {
     id: 1,
     roomId: 1,
@@ -70,7 +49,189 @@ const bookings = createCollection([
     endsAt: '2030-01-15T10:00:00.000Z',
     status: 'active'
   }
-]);
+];
+
+const resourceNames = ['rooms', 'users', 'bookings'];
+const storePath = path.resolve(process.env.BOOKING_STORE_PATH || path.join(__dirname, 'store.json'));
+
+function seedState() {
+  return {
+    rooms: seedRooms.map(record => ({ ...record, revision: 0 })),
+    users: seedUsers.map(record => ({ ...record, revision: 0 })),
+    bookings: seedBookings.map(record => ({ ...record, revision: 0 })),
+    nextIds: { rooms: 4, users: 2, bookings: 2 },
+    archive: []
+  };
+}
+
+function readSnapshot() {
+  try {
+    return fs.readFileSync(storePath, 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+let lastSnapshot = readSnapshot();
+
+function loadState() {
+  if (lastSnapshot === null) return seedState();
+  const saved = JSON.parse(lastSnapshot);
+  if (!saved || !Array.isArray(saved.archive) || !saved.nextIds) {
+    throw new Error('Некорректная структура хранилища.');
+  }
+  for (const event of saved.archive) {
+    if (!event || !resourceNames.includes(event.resource) ||
+        !Number.isSafeInteger(event.recordId) || event.recordId < 1 ||
+        typeof event.archiveId !== 'string' || typeof event.timestamp !== 'string' ||
+        !['update', 'delete', 'cancel', 'conflict'].includes(event.operation)) {
+      throw new Error('Некорректное событие архива.');
+    }
+  }
+  for (const resource of resourceNames) {
+    const records = saved[resource];
+    if (!Array.isArray(records)) throw new Error('Нет коллекции ' + resource);
+    const ids = new Set();
+    for (const record of records) {
+      if (!record || !Number.isSafeInteger(record.id) || record.id < 1 ||
+          !Number.isSafeInteger(record.revision) || record.revision < 0 ||
+          ids.has(record.id)) {
+        throw new Error('Некорректная запись в коллекции ' + resource);
+      }
+      ids.add(record.id);
+    }
+    const highestArchivedId = saved.archive.reduce((highest, event) =>
+      event.resource === resource ? Math.max(highest, event.recordId) : highest, 0);
+    const highestId = records.reduce((highest, record) => Math.max(highest, record.id), highestArchivedId);
+    if (!Number.isSafeInteger(saved.nextIds[resource]) || saved.nextIds[resource] <= highestId) {
+      throw new Error('Некорректный счётчик ID ' + resource);
+    }
+  }
+  return saved;
+}
+
+let state = loadState();
+
+function verifySnapshot() {
+  if (readSnapshot() !== lastSnapshot) {
+    throw new Error('Файл хранилища был изменён или удалён вне процесса. Проверьте файл и перезапустите сервер.');
+  }
+}
+
+// Проверка, изменение массива, запись архива и сохранение выполняются
+// синхронно в одном обработчике. При ошибке записи состояние не заменяется.
+function commit(nextState) {
+  const temporary = storePath + '.' + randomUUID() + '.tmp';
+  const payload = JSON.stringify(nextState, null, 2) + '\n';
+  let release;
+  try {
+    release = lockfile.lockSync(storePath, { realpath: false, stale: 60000 });
+  } catch (error) {
+    if (error.code === 'ELOCKED') throw new ApiError(503, 'storage_busy', 'Хранилище занято. Повторите запрос позже.');
+    throw error;
+  }
+  let descriptor;
+  try {
+    verifySnapshot();
+    descriptor = fs.openSync(temporary, 'wx', 0o600);
+    fs.writeFileSync(descriptor, payload);
+    fs.fsyncSync(descriptor);
+    fs.closeSync(descriptor);
+    descriptor = undefined;
+    fs.renameSync(temporary, storePath);
+    state = nextState;
+    lastSnapshot = payload;
+  } catch (error) {
+    if (descriptor !== undefined) fs.closeSync(descriptor);
+    try { fs.unlinkSync(temporary); } catch { /* Файл мог не создаться. */ }
+    throw error;
+  } finally {
+    try { release(); } catch (error) { fileLogger.error('Не удалось снять блокировку хранилища:', error.message); }
+  }
+}
+
+function archiveEvent(resource, recordId, operation, actor, fields) {
+  return {
+    archiveId: randomUUID(), resource, recordId, operation, actor,
+    timestamp: new Date().toISOString(), ...fields
+  };
+}
+
+function createCollection(resource) {
+  return {
+    list() {
+      verifySnapshot();
+      return structuredClone(state[resource]);
+    },
+    get(id) {
+      verifySnapshot();
+      return structuredClone(state[resource].find(record => record.id === id));
+    },
+    history(id) {
+      verifySnapshot();
+      return structuredClone(state.archive.filter(event =>
+        event.resource === resource && (id === undefined || event.recordId === id)
+      ).reverse());
+    },
+    assertRevision(id, expected, operation, actor, attempted = null) {
+      const current = this.get(id);
+      if (!current) {
+        const deletion = this.history(id).find(event => event.operation === 'delete');
+        if (!deletion || operation === 'delete') throw notFound();
+      }
+      if (!current || current.revision !== expected) {
+        const base = this.history(id).flatMap(event => [event.before, event.after])
+          .find(record => record?.revision === expected) || null;
+        const event = archiveEvent(resource, id, 'conflict', actor, {
+          attemptedOperation: operation, expectedRevision: expected,
+          base, current: current || null, attempted
+        });
+        commit({ ...state, archive: [...state.archive, event] });
+        throw new ApiError(409, 'stale_revision',
+          current ? 'Запись уже изменена. Ваш запрос сохранён в архиве.' :
+            'Запись уже удалена. Ваш запрос сохранён в архиве.',
+          { archiveId: event.archiveId, expectedRevision: expected, base, current: current || null, attempted });
+      }
+      return current;
+    },
+    create(values) {
+      const id = state.nextIds[resource];
+      if (id >= Number.MAX_SAFE_INTEGER) throw new Error('Исчерпаны идентификаторы.');
+      const record = { ...values, id, revision: 0 };
+      commit({
+        ...state, [resource]: [...state[resource], record],
+        nextIds: { ...state.nextIds, [resource]: id + 1 }
+      });
+      return structuredClone(record);
+    },
+    replace(id, values, current, actor, operation = 'update') {
+      const candidate = { ...values, id, revision: current.revision };
+      if (isDeepStrictEqual(current, candidate)) return current;
+      if (current.revision >= Number.MAX_SAFE_INTEGER) throw new Error('Исчерпаны версии записи.');
+      const record = { ...candidate, revision: current.revision + 1 };
+      const event = archiveEvent(resource, id, operation, actor, { before: current, after: record });
+      commit({
+        ...state,
+        [resource]: state[resource].map(item => item.id === id ? record : item),
+        archive: [...state.archive, event]
+      });
+      return structuredClone(record);
+    },
+    remove(id, current, actor) {
+      const event = archiveEvent(resource, id, 'delete', actor, { before: current, after: null });
+      commit({
+        ...state,
+        [resource]: state[resource].filter(item => item.id !== id),
+        archive: [...state.archive, event]
+      });
+    }
+  };
+}
+
+const rooms = createCollection('rooms');
+const users = createCollection('users');
+const bookings = createCollection('bookings');
 
 function roomNumberInUse(roomNumber, exceptId) {
   return rooms.list().some(room => room.roomNumber === roomNumber && room.id !== exceptId);

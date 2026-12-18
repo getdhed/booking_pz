@@ -139,6 +139,17 @@
   tab-size: 2;
 }
 
+.api-conflict {
+  margin-top: 12px;
+  padding: 12px;
+  background: #fff3da;
+  color: #653e0d;
+  border: 1px solid #d5a548;
+  border-radius: 6px;
+}
+.api-conflict p { margin: 8px 0; }
+.api-conflict .button { margin-top: 8px; }
+
 #api-body {
   background: var(--surface-hover);
 }

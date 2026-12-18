@@ -8,6 +8,9 @@ function webErrorHandler(err, req, res, next) {
   }
 
   // Ошибки разбора формы и другие клиентские ошибки показываем как контролируемый 400.
+  if (err?.status === 404) {
+    return res.status(404).render('404', { title: 'Запись не найдена' });
+  }
   if (err && err.status >= 400 && err.status < 500) {
     return res.status(400).render('400', {
       title: 'Некорректный запрос',

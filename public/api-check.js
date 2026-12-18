@@ -29,9 +29,11 @@
     create: { method: 'POST', target: 'collection', hasBody: true, updateList: true, loadEditor: true },
     replace: { method: 'PUT', target: 'record', hasBody: true, updateList: true, loadEditor: true },
     edit: { method: 'PATCH', target: 'record', hasBody: true, updateList: true, loadEditor: true },
-    delete: { method: 'DELETE', target: 'record', updateList: true },
+    delete: { method: 'DELETE', target: 'record', updateList: true, needsRevision: true },
     roomBookings: { method: 'GET', target: 'record', suffix: '/bookings' },
-    cancel: { method: 'POST', target: 'record', suffix: '/cancel', updateList: true, loadEditor: true },
+    cancel: { method: 'POST', target: 'record', suffix: '/cancel', updateList: true, loadEditor: true, needsRevision: true },
+    history: { method: 'GET', target: 'record', suffix: '/history' },
+    allHistory: { method: 'GET', target: 'collection', suffix: '/history' },
     head: { method: 'HEAD', target: 'either' },
     options: { method: 'OPTIONS', target: 'either' }
   };
@@ -42,6 +44,14 @@
   const anonymous = document.getElementById('api-anonymous');
   const accessNote = document.getElementById('api-access-note');
   const editor = document.getElementById('api-body');
+  const revision = document.getElementById('api-revision');
+  const query = document.getElementById('api-query');
+  const pageMeta = document.getElementById('api-page-meta');
+  const conflictPanel = document.getElementById('api-conflict');
+  const conflictMessage = document.getElementById('api-conflict-message');
+  const conflictArchive = document.getElementById('api-conflict-archive');
+  const rebaseButton = document.getElementById('api-rebase');
+  let pendingConflict;
   const requestPath = document.getElementById('api-request-path');
   const responseStatus = document.getElementById('api-status');
   const responseHeader = document.getElementById('api-response-header');
@@ -49,7 +59,9 @@
   let resource = controls.dataset.resourceSelected;
 
   function writeExample(example) {
-    editor.value = JSON.stringify(resources[resource][example], null, 2);
+    const exampleBody = { ...resources[resource][example] };
+    if (example === 'patch' && revision.value !== '') exampleBody.revision = Number(revision.value);
+    editor.value = JSON.stringify(exampleBody, null, 2);
   }
 
   function selectRecord() {
@@ -66,6 +78,11 @@
   }
 
   function renderRecords(items) {
+    pageMeta.hidden = !items.meta;
+    if (items.meta) {
+      pageMeta.textContent = 'Страница ' + items.meta.page + ' · всего ' + items.meta.total;
+      items = items.data;
+    }
     if (items.length === 0) {
       showListMessage('Записей пока нет.');
       return;
@@ -118,11 +135,15 @@
       return;
     }
 
-    const path = usesId ? listPath + '/' + encodeURIComponent(id) + (action.suffix || '') : listPath;
+    let path = (usesId ? listPath + '/' + encodeURIComponent(id) : listPath) + (action.suffix || '');
+    if (actionName === 'list' && query.value.trim()) path += '?' + new URLSearchParams(query.value.trim()).toString();
+    if (action.needsRevision && revision.value !== '') path += '?revision=' + encodeURIComponent(revision.value);
     const headers = {};
     if (action.hasBody) headers['Content-Type'] = 'application/json';
 
     controls.disabled = true;
+    conflictPanel.hidden = true;
+    pendingConflict = null;
     requestPath.textContent = method + ' ' + path;
     showResponse('Отправка запроса…', 'notice');
     try {
@@ -145,16 +166,26 @@
 
       if (!response.ok) {
         if (actionName === 'list') showListMessage('Не удалось получить список.');
+        if (payload?.error?.code === 'stale_revision') {
+          const details = payload.error.details;
+          conflictPanel.hidden = false;
+          conflictMessage.textContent = payload.error.message + ' Сравните актуальную запись и отправленные данные в ответе ниже.';
+          conflictArchive.hidden = resource !== 'rooms';
+          conflictArchive.href = '/archive?roomId=' + encodeURIComponent(id) + '#' + details.archiveId;
+          pendingConflict = { actionName, resource, id, details };
+          rebaseButton.hidden = !details.current;
+        }
         return;
       }
       if (actionName === 'list') renderRecords(payload);
       if (action.loadEditor) {
         const { id: returnedId, ...body } = payload;
         recordId.value = returnedId;
+        revision.value = body.revision;
         editor.value = JSON.stringify(body, null, 2);
         selectRecord();
       }
-      if (action.updateList) await refreshList(listPath);
+      if (action.updateList) await refreshList(listPath + (query.value.trim() ? '?' + new URLSearchParams(query.value.trim()) : ''));
     } catch {
       showResponse('Ответ не получен', 'error', 'Проверьте, запущен ли сервер, и повторите запрос.');
       if (actionName === 'list') showListMessage('Не удалось получить список.');
@@ -162,6 +193,31 @@
       controls.disabled = false;
     }
   }
+
+  rebaseButton.addEventListener('click', () => {
+    if (!pendingConflict || pendingConflict.resource !== resource || pendingConflict.id !== recordId.value.trim()) return;
+    const { actionName, details } = pendingConflict;
+    const { id, revision: latestRevision, ...current } = details.current;
+    if (['edit', 'replace'].includes(actionName)) {
+      let values;
+      try {
+        values = JSON.parse(editor.value);
+        if (!values || typeof values !== 'object' || Array.isArray(values)) throw new Error();
+      } catch {
+        conflictMessage.textContent = 'Исправьте JSON в редакторе. Ваши данные сохранены в редакторе и архиве.';
+        return;
+      }
+      if (actionName === 'replace' && details.base) {
+        for (const field of Object.keys(current)) {
+          if (JSON.stringify(values[field]) === JSON.stringify(details.base[field])) values[field] = current[field];
+        }
+      }
+      editor.value = JSON.stringify({ ...values, revision: latestRevision }, null, 2);
+    }
+    revision.value = latestRevision;
+    conflictMessage.textContent = 'Подготовлена версия ' + latestRevision + '. Проверьте значения и отправьте запрос повторно сами.';
+    rebaseButton.hidden = true;
+  });
 
   const resourceButtons = controls.querySelectorAll('[data-resource]');
   const restrictedControls = controls.querySelectorAll('[data-write], [data-extra]');
@@ -194,6 +250,8 @@
 
       resource = button.dataset.resource;
       recordId.value = '';
+      revision.value = '';
+      query.value = '';
       anonymous.checked = false;
       updateAccess();
       writeExample('create');
@@ -213,7 +271,10 @@
     button.addEventListener('click', () => send(button.dataset.action));
   }
 
-  recordId.addEventListener('input', selectRecord);
+  recordId.addEventListener('input', () => {
+    revision.value = '';
+    selectRecord();
+  });
   recordId.addEventListener('keydown', event => {
     if (event.key === 'Enter') send('read');
   });

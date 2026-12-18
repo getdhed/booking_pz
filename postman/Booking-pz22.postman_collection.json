@@ -1,0 +1,1184 @@
+{
+  "info": {
+    "name": "Booking — ПЗ22 REST API",
+    "description": "CRUD, проверки ролей, валидации, конфликтов, связей и архива. Запускайте по порядку из Collection Runner. Созданные активные записи удаляются в конце.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{adminToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:3001/api"
+    },
+    {
+      "key": "adminToken",
+      "value": "pz22-demo"
+    },
+    {
+      "key": "superToken",
+      "value": "pz22-super-demo"
+    },
+    {
+      "key": "runId",
+      "value": ""
+    },
+    {
+      "key": "roomId",
+      "value": ""
+    },
+    {
+      "key": "roomRevision",
+      "value": ""
+    },
+    {
+      "key": "userId",
+      "value": ""
+    },
+    {
+      "key": "userRevision",
+      "value": ""
+    },
+    {
+      "key": "bookingId",
+      "value": ""
+    },
+    {
+      "key": "bookingRevision",
+      "value": ""
+    },
+    {
+      "key": "conflictId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "01 · Список комнат и пагинация",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/rooms?page=1&limit=5&sort=capacity&order=desc",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set(\"runId\", pm.variables.replaceIn(\"{{$guid}}\").slice(0, 12));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Список и метаданные\", () => { const body = pm.response.json(); pm.expect(body.data).to.be.an(\"array\"); pm.expect(body.meta.limit).to.eql(5); });"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "02 · Невалидный ID",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/rooms/abc",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });",
+              "pm.test(\"Код validation_error\", () => pm.expect(pm.response.json().error.code).to.eql(\"validation_error\"));"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "03 · Создание без авторизации",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/rooms",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\":\"Комната ПЗ2\",\"roomNumber\":\"PZ-{{runId}}\",\"location\":\"Тестовый корпус\",\"floor\":2,\"capacity\":10,\"description\":\"Проверка CRUD\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", function () { pm.response.to.have.status(401); });",
+              "pm.test(\"Код unauthorized\", () => pm.expect(pm.response.json().error.code).to.eql(\"unauthorized\"));"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "04 · Некорректное тело",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/rooms",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\":\"Проверка\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });",
+              "pm.test(\"Код validation_error\", () => pm.expect(pm.response.json().error.code).to.eql(\"validation_error\"));"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "05 · Создать комнату",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/rooms",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\":\"Комната ПЗ2\",\"roomNumber\":\"PZ-{{runId}}\",\"location\":\"Тестовый корпус\",\"floor\":2,\"capacity\":10,\"description\":\"Проверка CRUD\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+              "const record = pm.response.json();",
+              "pm.test(\"Версия 0\", () => pm.expect(record.revision).to.eql(0));",
+              "pm.collectionVariables.set(\"roomId\", record.id);",
+              "pm.collectionVariables.set(\"roomRevision\", record.revision);",
+              "pm.test(\"Location\", () => pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/api/rooms/\"));"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "06 · Детали комнаты",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/rooms/{{roomId}}",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"ID совпадает\", () => pm.expect(pm.response.json().id).to.eql(Number(pm.collectionVariables.get(\"roomId\"))));"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "07 · Дублирующий номер",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/rooms",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\":\"Комната ПЗ2\",\"roomNumber\":\"PZ-{{runId}}\",\"location\":\"Тестовый корпус\",\"floor\":2,\"capacity\":12,\"description\":\"Проверка CRUD\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", function () { pm.response.to.have.status(409); });",
+              "pm.test(\"Код conflict\", () => pm.expect(pm.response.json().error.code).to.eql(\"conflict\"));"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "08 · PUT комнаты",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/rooms/{{roomId}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\":\"Комната после PUT\",\"roomNumber\":\"PZ-{{runId}}\",\"location\":\"Тестовый корпус\",\"floor\":2,\"capacity\":12,\"description\":\"Проверка CRUD\",\"revision\":{{roomRevision}}}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "const record = pm.response.json();",
+              "pm.test(\"Версия 1\", () => pm.expect(record.revision).to.eql(1));",
+              "pm.collectionVariables.set(\"roomId\", record.id);",
+              "pm.collectionVariables.set(\"roomRevision\", record.revision);"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "09 · PATCH комнаты",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/rooms/{{roomId}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"capacity\":18,\"revision\":{{roomRevision}}}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "const record = pm.response.json();",
+              "pm.test(\"Версия 2\", () => pm.expect(record.revision).to.eql(2));",
+              "pm.collectionVariables.set(\"roomId\", record.id);",
+              "pm.collectionVariables.set(\"roomRevision\", record.revision);"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "10 · Устаревший PATCH комнаты",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/rooms/{{roomId}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"capacity\":25,\"revision\":1}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", function () { pm.response.to.have.status(409); });",
+              "pm.test(\"Код stale_revision\", () => pm.expect(pm.response.json().error.code).to.eql(\"stale_revision\"));",
+              "const details = pm.response.json().error.details;",
+              "pm.test(\"Сохранена чужая правка\", () => { pm.expect(details.current.capacity).to.eql(18); pm.expect(details.attempted.capacity).to.eql(25); });",
+              "pm.collectionVariables.set(\"conflictId\", details.archiveId);"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "11 · Архив конфликта комнаты",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/rooms/{{roomId}}/history"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Правка найдена в архиве\", () => pm.expect(pm.response.json().some(event => event.archiveId === pm.collectionVariables.get(\"conflictId\"))).to.eql(true));"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "12 · Устаревшее удаление комнаты",
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": "{{baseUrl}}/rooms/{{roomId}}?revision=1"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", function () { pm.response.to.have.status(409); });",
+              "pm.test(\"Код stale_revision\", () => pm.expect(pm.response.json().error.code).to.eql(\"stale_revision\"));"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "13 · Администратору запрещено создавать пользователя",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/users",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\":\"Тестовый пользователь\",\"email\":\"pz22-{{runId}}@example.com\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 403\", function () { pm.response.to.have.status(403); });",
+              "pm.test(\"Код forbidden\", () => pm.expect(pm.response.json().error.code).to.eql(\"forbidden\"));"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "14 · Создать пользователя",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/users",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\":\"Тестовый пользователь\",\"email\":\"pz22-{{runId}}@example.com\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{superToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+              "const record = pm.response.json();",
+              "pm.test(\"Версия 0\", () => pm.expect(record.revision).to.eql(0));",
+              "pm.collectionVariables.set(\"userId\", record.id);",
+              "pm.collectionVariables.set(\"userRevision\", record.revision);"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "15 · Список пользователей",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/users",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "16 · Детали пользователя",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/users/{{userId}}",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "17 · PUT пользователя",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/users/{{userId}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\":\"Пользователь PUT\",\"email\":\"pz22-{{runId}}@example.com\",\"revision\":{{userRevision}}}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{superToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "const record = pm.response.json();",
+              "pm.test(\"Версия 1\", () => pm.expect(record.revision).to.eql(1));",
+              "pm.collectionVariables.set(\"userId\", record.id);",
+              "pm.collectionVariables.set(\"userRevision\", record.revision);"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "18 · PATCH пользователя",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/users/{{userId}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\":\"Пользователь PATCH\",\"revision\":{{userRevision}}}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{superToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "const record = pm.response.json();",
+              "pm.test(\"Версия 2\", () => pm.expect(record.revision).to.eql(2));",
+              "pm.collectionVariables.set(\"userId\", record.id);",
+              "pm.collectionVariables.set(\"userRevision\", record.revision);"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "19 · Список бронирований",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/bookings?status=active&page=1&limit=5",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "20 · Создать бронирование",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/bookings",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"roomId\":{{roomId}},\"userId\":{{userId}},\"startsAt\":\"2035-06-15T10:00:00Z\",\"endsAt\":\"2035-06-15T11:00:00Z\",\"status\":\"active\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+              "const record = pm.response.json();",
+              "pm.test(\"Версия 0\", () => pm.expect(record.revision).to.eql(0));",
+              "pm.collectionVariables.set(\"bookingId\", record.id);",
+              "pm.collectionVariables.set(\"bookingRevision\", record.revision);"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "21 · Пересечение бронирований",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/bookings",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"roomId\":{{roomId}},\"userId\":{{userId}},\"startsAt\":\"2035-06-15T10:00:00Z\",\"endsAt\":\"2035-06-15T11:15:00Z\",\"status\":\"active\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", function () { pm.response.to.have.status(409); });",
+              "pm.test(\"Код conflict\", () => pm.expect(pm.response.json().error.code).to.eql(\"conflict\"));"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "22 · Детали бронирования",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/bookings/{{bookingId}}",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "23 · PUT бронирования",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/bookings/{{bookingId}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"roomId\":{{roomId}},\"userId\":{{userId}},\"startsAt\":\"2035-06-15T10:00:00Z\",\"endsAt\":\"2035-06-15T11:15:00Z\",\"status\":\"active\",\"revision\":{{bookingRevision}}}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "const record = pm.response.json();",
+              "pm.test(\"Версия 1\", () => pm.expect(record.revision).to.eql(1));",
+              "pm.collectionVariables.set(\"bookingId\", record.id);",
+              "pm.collectionVariables.set(\"bookingRevision\", record.revision);"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "24 · PATCH бронирования",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/bookings/{{bookingId}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"endsAt\":\"2035-06-15T11:30:00Z\",\"revision\":{{bookingRevision}}}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "const record = pm.response.json();",
+              "pm.test(\"Версия 2\", () => pm.expect(record.revision).to.eql(2));",
+              "pm.collectionVariables.set(\"bookingId\", record.id);",
+              "pm.collectionVariables.set(\"bookingRevision\", record.revision);"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "25 · Вложенный список бронирований комнаты",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/rooms/{{roomId}}/bookings",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Связанная запись\", () => pm.expect(pm.response.json().some(item => item.id === Number(pm.collectionVariables.get(\"bookingId\")))).to.eql(true));"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "26 · Запрет удаления связанной комнаты",
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": "{{baseUrl}}/rooms/{{roomId}}?revision={{roomRevision}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", function () { pm.response.to.have.status(409); });",
+              "pm.test(\"Код conflict\", () => pm.expect(pm.response.json().error.code).to.eql(\"conflict\"));"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "27 · Устаревшая отмена брони",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{baseUrl}}/bookings/{{bookingId}}/cancel?revision=0"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", function () { pm.response.to.have.status(409); });",
+              "pm.test(\"Код stale_revision\", () => pm.expect(pm.response.json().error.code).to.eql(\"stale_revision\"));"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "28 · Отменить бронирование",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{baseUrl}}/bookings/{{bookingId}}/cancel?revision={{bookingRevision}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "const record = pm.response.json();",
+              "pm.test(\"Версия 3\", () => pm.expect(record.revision).to.eql(3));",
+              "pm.collectionVariables.set(\"bookingId\", record.id);",
+              "pm.collectionVariables.set(\"bookingRevision\", record.revision);",
+              "pm.test(\"Отменено\", () => pm.expect(record.status).to.eql(\"cancelled\"));"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "29 · Повторная отмена",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{baseUrl}}/bookings/{{bookingId}}/cancel?revision={{bookingRevision}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "const record = pm.response.json();",
+              "pm.test(\"Версия 3\", () => pm.expect(record.revision).to.eql(3));",
+              "pm.collectionVariables.set(\"bookingId\", record.id);",
+              "pm.collectionVariables.set(\"bookingRevision\", record.revision);"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "30 · Удалить бронирование",
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": "{{baseUrl}}/bookings/{{bookingId}}?revision={{bookingRevision}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", function () { pm.response.to.have.status(204); });"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "31 · Правка удалённого бронирования",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/bookings/{{bookingId}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\":\"active\",\"revision\":{{bookingRevision}}}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", function () { pm.response.to.have.status(409); });",
+              "pm.test(\"Код stale_revision\", () => pm.expect(pm.response.json().error.code).to.eql(\"stale_revision\"));"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "32 · Архив бронирования",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/bookings/{{bookingId}}/history"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "33 · Удалить пользователя",
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": "{{baseUrl}}/users/{{userId}}?revision={{userRevision}}",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{superToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", function () { pm.response.to.have.status(204); });"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "34 · Удалить комнату",
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": "{{baseUrl}}/rooms/{{roomId}}?revision={{roomRevision}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", function () { pm.response.to.have.status(204); });"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "35 · Получить удалённую комнату",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/rooms/{{roomId}}",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 404\", function () { pm.response.to.have.status(404); });",
+              "pm.test(\"Код not_found\", () => pm.expect(pm.response.json().error.code).to.eql(\"not_found\"));"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "36 · Архив удалённой комнаты",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/rooms/{{roomId}}/history"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Удаление заархивировано\", () => pm.expect(pm.response.json().some(event => event.operation === \"delete\")).to.eql(true));"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "37 · Архив пользователя",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/users/{{userId}}/history",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{superToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ],
+      "response": []
+    }
+  ]
+}

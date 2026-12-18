@@ -7,20 +7,26 @@
     <div><dt>Расположение</dt><dd><%= room.location %></dd></div>
     <div><dt>Этаж</dt><dd><%= room.floor %></dd></div>
     <div><dt>Вместимость</dt><dd><%= room.capacity %> человек</dd></div>
+    <div><dt>Версия записи</dt><dd><%= room.revision %></dd></div>
   </dl>
   <% if (room.description) { %>
     <section class="detail-description"><h2>Описание</h2><p><%= room.description %></p></section>
   <% } %>
   <% if (canManageRooms) { %>
+  <div class="form-actions">
+  <a class="button" href="/item/<%= room.id %>/edit">Редактировать</a>
+  <a class="button button-secondary" href="/archive?roomId=<%= room.id %>">История изменений</a>
   <form
   action="/item/<%= room.id %>/delete"
   method="POST"
   onsubmit="return confirm('Удалить эту комнату?');"
 >
+    <input type="hidden" name="revision" value="<%= room.revision %>">
     <button type="submit" class="button button-danger">
       Удалить комнату
     </button>
   </form>
+  </div>
 <% } %>
 </article>
 <%- include('partials/footer') %>

@@ -24,6 +24,7 @@ function requireWriteAccess(resource) {
       return next(new ApiError(403, 'forbidden', 'У вашей роли нет прав на изменение этого ресурса.'));
     }
 
+    req.actorRole = role;
     next();
   };
 }
