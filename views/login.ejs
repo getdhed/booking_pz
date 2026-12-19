@@ -7,6 +7,17 @@
   </div>
 
   <div class="form-panel auth-panel">
+    <form class="login-role" action="/login/user" method="post">
+      <label for="email">Почта</label>
+      <input id="email" name="email" type="email" autocomplete="username" maxlength="254" required>
+      <label for="password">Пароль</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" maxlength="80" required>
+      <% if (loginError) { %><p class="login-error" role="alert"><%= loginError %></p><% } %>
+      <button type="submit" class="button">Войти</button>
+    </form>
+    <p>Нет аккаунта? <a href="http://127.0.0.1:5173/register">Зарегистрироваться</a></p>
+    <hr>
+    <p>Учебный вход администратора</p>
     <div class="login-roles">
       <% for (const option of loginOptions) { %>
         <form class="login-role" action="/login/<%= option.role %>" method="post" id="login-<%= option.role %>">
@@ -15,7 +26,7 @@
             <input id="token-<%= option.role %>" name="token" type="password" autocomplete="current-password" required>
           <% } %>
           <% if (invalidRole === option.role) { %><p class="login-error" role="alert">Неверный токен для этой роли.</p><% } %>
-          <button type="submit" class="button<%= option.role === 'superadmin' ? '' : ' button-secondary' %>"><%= option.name %></button>
+          <button type="submit" class="button button-secondary"><%= option.name %></button>
         </form>
       <% } %>
     </div>

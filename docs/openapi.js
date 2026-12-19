@@ -154,13 +154,14 @@ paths['/bookings/{id}/cancel'] = {
 };
 
 const sessionRoles = { type: 'string', enum: ['user', 'admin', 'superadmin'] };
+const adminRoles = { type: 'string', enum: ['admin', 'superadmin'] };
 const sessionUser = {
   type: 'object', nullable: true, required: ['role', 'name'],
-  properties: { role: sessionRoles, name: string }
+  properties: { role: sessionRoles, name: string, id: integer, email: { type: 'string', format: 'email' } }
 };
 const loginOption = {
   type: 'object', required: ['role', 'name', 'requiresToken'],
-  properties: { role: sessionRoles, name: string, requiresToken: { type: 'boolean' } }
+  properties: { role: adminRoles, name: string, requiresToken: { type: 'boolean' } }
 };
 paths['/session'] = {
   get: {
@@ -171,10 +172,10 @@ paths['/session'] = {
     }) }
   },
   post: {
-    tags: ['Сессия'], summary: 'Войти в учебном режиме',
+    tags: ['Сессия'], summary: 'Войти как администратор в учебном режиме',
     requestBody: body({
-      type: 'object', required: ['role'], properties: { role: sessionRoles, token: string }
-    }, { role: 'user' }),
+      type: 'object', required: ['role'], properties: { role: adminRoles, token: string }
+    }, { role: 'admin' }),
     responses: { 200: response('Сессия открыта', {
       type: 'object', required: ['user'], properties: { user: sessionUser }
     }), ...errors(400, 401, 403, 413, 415, 429, 500) }
@@ -182,6 +183,36 @@ paths['/session'] = {
   delete: {
     tags: ['Сессия'], summary: 'Выйти из системы',
     responses: { 204: response('Сессия закрыта'), ...errors(403, 429, 500) }
+  }
+};
+const credentialsSchema = {
+  type: 'object', required: ['email', 'password'],
+  properties: {
+    email: { type: 'string', format: 'email', maxLength: 254 },
+    password: { type: 'string', format: 'password', minLength: 1, maxLength: 80 }
+  }
+};
+const accountResponse = {
+  type: 'object', required: ['user'], properties: { user: sessionUser }
+};
+paths['/auth/register'] = {
+  post: {
+    tags: ['Сессия'], summary: 'Зарегистрировать пользователя',
+    requestBody: body({
+      ...credentialsSchema,
+      properties: { ...credentialsSchema.properties, password: {
+        ...credentialsSchema.properties.password, minLength: 8,
+        description: 'Хотя бы одна буква и одна цифра.'
+      } }
+    }, { email: 'new@example.com', password: 'Example123' }),
+    responses: { 201: response('Учётная запись создана', accountResponse), ...errors(400, 403, 409, 413, 415, 429, 500) }
+  }
+};
+paths['/auth/login'] = {
+  post: {
+    tags: ['Сессия'], summary: 'Войти по почте и паролю',
+    requestBody: body(credentialsSchema, { email: 'new@example.com', password: 'Example123' }),
+    responses: { 200: response('Сессия открыта', accountResponse), ...errors(400, 401, 403, 413, 415, 429, 500) }
   }
 };
 paths['/validation'] = {

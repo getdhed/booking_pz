@@ -7,6 +7,7 @@ import Catalog from './pages/Catalog';
 import Room from './pages/Room';
 import About from './pages/About';
 import Login from './pages/Login';
+import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
 import Add from './pages/Add';
 import NotFound from './pages/NotFound';
@@ -24,6 +25,7 @@ export default function App() {
         </Route>
         <Route path="about" element={<About />} />
         <Route path="login" element={<Login />} />
+        <Route path="register" element={<Register />} />
         {/* В кабинет допускается любой вошедший пользователь. */}
         <Route path="dashboard" element={<PrivateRoute><Dashboard /></PrivateRoute>} />
         <Route path="add" element={<PrivateRoute roles={['admin', 'superadmin']}><Add /></PrivateRoute>} />

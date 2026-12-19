@@ -11,19 +11,21 @@ export default function Dashboard() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([getJson('/api/bookings'), getJson('/api/rooms')])
+    const bookingsUrl = user.id ? '/api/users/' + user.id + '/bookings' : '/api/bookings';
+    Promise.all([getJson(bookingsUrl), getJson('/api/rooms')])
       .then(([bookings, rooms]) => {
         if (active) setData({ bookings, rooms });
       })
       .catch(err => { if (active) setError(err); });
     return () => { active = false; };
-  }, []);
+  }, [user.id]);
 
   return (
     <section>
       <div className="page-heading"><h1>Личный кабинет</h1></div>
       <div className="dashboard-account">
         <h2>{user.name}</h2>
+        {user.email && <p>Почта: {user.email}</p>}
         <p>Вы вошли в систему. Вам доступны функции в соответствии с вашей ролью.</p>
         <div className="hero-actions">
           <Link className="button" to="/catalog">Каталог комнат</Link>
@@ -34,7 +36,7 @@ export default function Dashboard() {
           )}
         </div>
       </div>
-      <h2>Бронирования в системе</h2>
+      <h2>{user.id ? 'Мои бронирования' : 'Бронирования в системе'}</h2>
       {error && <p role="alert" className="form-warning">{error.message}</p>}
       {!data && !error && <p role="status">Загрузка бронирований…</p>}
       {data && (

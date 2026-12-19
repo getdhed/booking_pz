@@ -150,6 +150,28 @@ select {
   color: var(--muted);
 }
 
+.credentials-form {
+  text-align: left;
+}
+
+.credentials-form .button {
+  width: 100%;
+}
+
+.auth-divider {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 24px 0 16px;
+}
+
+.success-message {
+  padding: 12px;
+  background: #e9f6ec;
+  color: #236137;
+  border: 1px solid #a7cfb1;
+  text-align: left;
+}
+
 .room-actions {
   margin-top: 24px;
 }

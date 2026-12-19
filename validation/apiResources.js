@@ -162,4 +162,4 @@ function validateStoredResources() {
   }
 }
 
-module.exports = { isValidId, validateRoom, validateUser, validateBooking, validateStoredResources };
+module.exports = { isValidId, normalizeEmail, validateRoom, validateUser, validateBooking, validateStoredResources };

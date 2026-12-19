@@ -6,20 +6,22 @@ import ErrorDialog from '../components/ErrorDialog';
 export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, loginOptions, loading, error: sessionError, login, refresh } = useAuth();
+  const { user, loginOptions, loading, error: sessionError, login, loginRole, refresh } = useAuth();
+  const [email, setEmail] = useState(location.state?.email || '');
+  const [password, setPassword] = useState('');
   const [tokens, setTokens] = useState({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const from = location.state?.from;
   const destination = typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') ? from : '/dashboard';
 
-  async function enterAs(event, role) {
+  async function authenticate(event, performLogin) {
     event.preventDefault();
     if (busy) return;
     setBusy(true);
     try {
-      await login(role, tokens[role] || '');
-      // Программная навигация после успешной имитации входа.
+      await performLogin();
+      // Программная навигация после успешного входа.
       navigate(destination, { replace: true });
     } catch (err) {
       setError(err);
@@ -43,10 +45,26 @@ export default function Login() {
         )}
         {!loading && !sessionError && (
           <>
-            <p className="login-intro">Выберите роль для учебного входа в систему.</p>
+            {location.state?.registered && <p className="success-message" role="status">Регистрация прошла успешно. Теперь войдите в систему.</p>}
+            <form className="credentials-form" onSubmit={event => authenticate(event, () => login(email, password))}>
+              <div className="field">
+                <label htmlFor="login-email">Почта</label>
+                <input id="login-email" type="email" autoComplete="username" required maxLength={254}
+                  value={email} onChange={event => setEmail(event.target.value)} />
+              </div>
+              <div className="field">
+                <label htmlFor="login-password">Пароль</label>
+                <input id="login-password" type="password" autoComplete="current-password" required maxLength={80}
+                  value={password} onChange={event => setPassword(event.target.value)} />
+              </div>
+              <button type="submit" className="button" disabled={busy}>Войти</button>
+            </form>
+            <p>Нет аккаунта? <Link to="/register" state={{ from }}>Зарегистрироваться</Link></p>
+            <hr className="auth-divider" />
+            <p className="login-intro">Учебный вход для администраторов</p>
             <div className="login-roles">
               {loginOptions.map(option => (
-                <form key={option.role} className="login-role" onSubmit={event => enterAs(event, option.role)}>
+                <form key={option.role} className="login-role" onSubmit={event => authenticate(event, () => loginRole(option.role, tokens[option.role] || ''))}>
                   {option.requiresToken && (
                     <>
                       <label htmlFor={'token-' + option.role}>Токен для роли «{option.name}»</label>
@@ -55,7 +73,7 @@ export default function Login() {
                         onChange={event => setTokens(current => ({ ...current, [option.role]: event.target.value }))} />
                     </>
                   )}
-                  <button type="submit" className="button button-secondary" disabled={busy}>{option.name}</button>
+                  <button type="submit" className="button button-secondary" disabled={busy}>Войти как {option.name.toLowerCase()}</button>
                 </form>
               ))}
             </div>

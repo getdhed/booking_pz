@@ -16,7 +16,6 @@ if (tokens.admin === tokens.superadmin) {
 }
 
 const loginOptions = [
-  { role: 'user', requiresToken: false },
   { role: 'admin', requiresToken: Boolean(process.env.API_TOKEN) },
   { role: 'superadmin', requiresToken: Boolean(process.env.SUPER_ADMIN_API_TOKEN) }
 ].map(option => ({ ...option, name: roleNames[option.role] }));

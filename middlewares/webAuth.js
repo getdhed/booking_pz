@@ -1,9 +1,9 @@
-const { roleNames, canWrite } = require('../config/access');
-const { sessionRole, isSameOrigin } = require('./webSession');
+const { canWrite } = require('../config/access');
+const { sessionUser, isSameOrigin } = require('./webSession');
 
 function webAuth(req, res, next) {
-  const role = sessionRole(req);
-  req.webUser = role ? { name: roleNames[role], role } : null;
+  req.webUser = sessionUser(req);
+  const role = req.webUser?.role;
   res.locals.currentUser = req.webUser;
   res.locals.canManageRooms = canWrite(role, 'rooms');
   res.locals.canManageUsers = canWrite(role, 'users');

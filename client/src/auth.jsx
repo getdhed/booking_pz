@@ -20,10 +20,20 @@ export function AuthProvider({ children }) {
     refresh();
   }, []);
 
-  async function login(role, token) {
+  async function loginRole(role, token) {
     const { user } = await postJson('/api/session', { role, token });
     setSession(current => ({ ...current, user, error: null }));
     return user;
+  }
+
+  async function login(email, password) {
+    const { user } = await postJson('/api/auth/login', { email, password });
+    setSession(current => ({ ...current, user, error: null }));
+    return user;
+  }
+
+  async function register(email, password) {
+    return postJson('/api/auth/register', { email, password });
   }
 
   async function logout() {
@@ -34,7 +44,7 @@ export function AuthProvider({ children }) {
   const canManageRooms = ['admin', 'superadmin'].includes(session.user?.role);
   return (
     <AuthContext.Provider value={{
-      ...session, isAuth: Boolean(session.user), canManageRooms, login, logout, refresh
+      ...session, isAuth: Boolean(session.user), canManageRooms, login, loginRole, register, logout, refresh
     }}>
       {children}
     </AuthContext.Provider>

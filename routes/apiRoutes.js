@@ -5,7 +5,8 @@ const requireWriteAccess = require('../middlewares/apiAuth');
 const { ApiError } = require('../middlewares/apiErrors');
 const createWriteRateLimit = require('../middlewares/rateLimit');
 const { loginOptions, matchesToken, roleNames } = require('../config/access');
-const { sessionRole, startSession, endSession, isSameOrigin } = require('../middlewares/webSession');
+const { sessionUser, startSession, endSession, isSameOrigin } = require('../middlewares/webSession');
+const accounts = require('../data/accounts');
 const validationSettings = require('../config/validationSettings');
 const {
   createCrudController, checkRoomDeletion, checkUserDeletion, listRoomBookings, listUserBookings, cancelBooking
@@ -71,14 +72,10 @@ function requireSameOrigin(req, res, next) {
   next();
 }
 
-function sessionUser(role) {
-  return role ? { role, name: roleNames[role] } : null;
-}
-
 apiRoutes.route('/session')
   .get((req, res) => {
     res.set('Cache-Control', 'no-store').json({
-      user: sessionUser(sessionRole(req)),
+      user: sessionUser(req),
       loginOptions
     });
   })
@@ -91,13 +88,32 @@ apiRoutes.route('/session')
       return next(new ApiError(401, 'unauthorized', 'Неверный токен для этой роли.'));
     }
     startSession(req, res, option.role);
-    res.set('Cache-Control', 'no-store').json({ user: sessionUser(option.role) });
+    res.set('Cache-Control', 'no-store').json({ user: { role: option.role, name: roleNames[option.role] } });
   })
   .delete(requireSameOrigin, (req, res) => {
     endSession(req, res);
     res.status(204).end();
   })
   .all(handleOtherMethods('GET, HEAD, OPTIONS, POST, DELETE'));
+
+apiRoutes.route('/auth/register')
+  .post(requireSameOrigin, requireJson, (req, res) => {
+    const user = accounts.register(req.body);
+    res.status(201).set('Cache-Control', 'no-store').json({
+      user: { id: user.id, name: user.name, email: user.email, role: 'user' }
+    });
+  })
+  .all(handleOtherMethods('OPTIONS, POST'));
+
+apiRoutes.route('/auth/login')
+  .post(requireSameOrigin, requireJson, (req, res) => {
+    const user = accounts.authenticate(req.body);
+    startSession(req, res, 'user', user.id);
+    res.set('Cache-Control', 'no-store').json({
+      user: { id: user.id, name: user.name, email: user.email, role: 'user' }
+    });
+  })
+  .all(handleOtherMethods('OPTIONS, POST'));
 
 apiRoutes.get('/validation', (req, res) => res.json(validationSettings));
 

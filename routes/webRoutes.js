@@ -5,6 +5,7 @@ const validateWebRoom = require('../validation/webRoom');
 const webAuth = require('../middlewares/webAuth');
 const { startSession, endSession } = require('../middlewares/webSession');
 const { loginOptions, matchesToken } = require('../config/access');
+const accounts = require('../data/accounts');
 const validationSettings = require('../config/validationSettings');
 const { parseId, parseRevision } = require('../controllers/apiController');
 
@@ -53,7 +54,20 @@ function createWebRoutes() {
   router.use(webAuth);
 
   router.get('/login', (req, res) => {
-    res.render('login', { title: 'Учебный вход', loginOptions, invalidRole: null });
+    res.render('login', { title: 'Вход', loginOptions, invalidRole: null, loginError: null });
+  });
+  router.post('/login/user', webAuth.requireSameOrigin, parseForm, (req, res, next) => {
+    try {
+      const user = accounts.authenticate(req.body);
+      startSession(req, res, 'user', user.id);
+      res.redirect(303, '/');
+    } catch (error) {
+      if (![400, 401].includes(error.status)) return next(error);
+      return res.status(error.status).render('login', {
+        title: 'Вход', loginOptions, invalidRole: null,
+        loginError: Array.isArray(error.details) ? error.details.join(' ') : error.message
+      });
+    }
   });
   router.get('/login/:role', (req, res, next) => {
     const option = loginOptions.find(entry => entry.role === req.params.role);
@@ -68,7 +82,7 @@ function createWebRoutes() {
       if (!option) return next();
       if (option.requiresToken && !matchesToken(option.role, req.body?.token)) {
         return res.status(401).render('login', {
-          title: 'Учебный вход', loginOptions, invalidRole: option.role
+          title: 'Вход', loginOptions, invalidRole: option.role, loginError: null
         });
       }
 

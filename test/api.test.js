@@ -81,7 +81,7 @@ async function login(role, credential, session) {
   const response = await fetch(siteUrl + '/login/' + role, {
     method: 'POST',
     headers: session ? { Cookie: session } : undefined,
-    body: new URLSearchParams(credential ? { token: credential } : {}),
+    body: new URLSearchParams(role === 'user' ? credential : credential ? { token: credential } : {}),
     redirect: 'manual'
   });
   assert.equal(response.status, 303);
@@ -110,7 +110,9 @@ test('Права на сайте определяются ролью сесси�
   const page = await fetch(siteUrl + '/login');
   assert.match(await page.text(), /Супер-администратор/);
   const guest = { authenticated: false };
-  const userCookie = await login('user');
+  const credentials = { email: 'web-session@example.com', password: 'TestPass123' };
+  const registered = await request('POST', '/auth/register', 201, { ...guest, json: credentials });
+  const userCookie = await login('user', credentials);
   const viewer = { ...guest, headers: { Cookie: userCookie } };
   await request('GET', '/bookings', 200, viewer);
   await request('POST', '/bookings/1/cancel', 403, viewer);
@@ -137,22 +139,27 @@ test('Права на сайте определяются ролью сесси�
   });
   assert.equal(logout.status, 303);
   await request('POST', '/users', 401, { ...superAdmin, json: user });
+  await request('DELETE', '/users/' + registered.body.user.id, 204, { credential: superToken });
 });
 
 test('React-сессия открывается через API, учитывает роль и закрывается при выходе', async () => {
   const guest = { authenticated: false };
   const initial = await request('GET', '/session', 200, guest);
   assert.equal(initial.body.user, null);
-  assert.deepEqual(initial.body.loginOptions.map(option => option.role), ['user', 'admin', 'superadmin']);
+  assert.deepEqual(initial.body.loginOptions.map(option => option.role), ['admin', 'superadmin']);
   await request('POST', '/session', 400, { ...guest, json: { role: 'unknown' } });
+  await request('POST', '/session', 400, { ...guest, json: { role: 'user' } });
   await request('POST', '/session', 403, {
     ...guest, json: { role: 'user' }, headers: { Origin: 'https://other.example' }
   });
 
-  const loggedIn = await request('POST', '/session', 200, { ...guest, json: { role: 'user' } });
+  const credentials = { email: 'react-session@example.com', password: 'Pass12345' };
+  const registered = await request('POST', '/auth/register', 201, { ...guest, json: credentials });
+  const loggedIn = await request('POST', '/auth/login', 200, { ...guest, json: credentials });
   const userCookie = loggedIn.headers.get('set-cookie').split(';')[0];
   assert.match(userCookie, /^pz23_session=/);
   assert.equal(loggedIn.body.user.role, 'user');
+  assert.equal(loggedIn.body.user.email, credentials.email);
   const viewer = { ...guest, headers: { Cookie: userCookie } };
   assert.equal((await request('GET', '/session', 200, viewer)).body.user.role, 'user');
   await request('POST', '/rooms', 403, { ...viewer, json: room });
@@ -170,6 +177,48 @@ test('React-сессия открывается через API, учитывае
   assert.equal((await request('GET', '/session', 200, administrator)).body.user, null);
   await request('POST', '/rooms', 401, { ...administrator, json: room });
   assert.ok((await request('GET', '/validation', 200, guest)).body.room.capacity.max);
+  await request('DELETE', '/users/' + registered.body.user.id, 204, { credential: superToken });
+});
+
+test('Регистрация сохраняет совместный хэш, отклоняет дубликаты и проверяет пароль', async () => {
+  const guest = { authenticated: false };
+  const credentials = { email: 'new-account@example.com', password: 'NewPassword123' };
+  await request('POST', '/auth/register', 400, { ...guest, json: { ...credentials, email: 'bad' } });
+  await request('POST', '/auth/register', 400, { ...guest, json: { ...credentials, password: 'short' } });
+  await request('POST', '/auth/register', 403, {
+    ...guest, json: credentials, headers: { Origin: 'https://other.example' }
+  });
+  const responses = await Promise.all([201, 409].map(() => fetch(baseUrl + '/auth/register', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(credentials)
+  })));
+  assert.deepEqual(responses.map(response => response.status).sort(), [201, 409]);
+  const created = await responses.find(response => response.status === 201).json();
+  await request('POST', '/auth/register', 409, { ...guest, json: { ...credentials, email: ' NEW-ACCOUNT@EXAMPLE.COM ' } });
+  await request('POST', '/auth/register', 409, { ...guest, json: { ...credentials, email: 'anna@example.com' } });
+  const recordPath = '/users/' + created.user.id;
+  const publicUser = (await request('GET', recordPath, 200, guest)).body;
+  assert.equal(publicUser.email, credentials.email);
+  assert.equal(publicUser.credentialHash, undefined);
+  const snapshot = fs.readFileSync(process.env.BOOKING_STORE_PATH, 'utf8');
+  const account = JSON.parse(snapshot).accounts.find(item => item.userId === created.user.id);
+  assert.equal(account.email, credentials.email);
+  assert.match(account.credentialHash, /^scrypt\$[a-f0-9]{32}\$[a-f0-9]{64}$/);
+  assert.ok(!snapshot.includes(credentials.password));
+  await request('POST', '/auth/login', 401, { ...guest, json: { ...credentials, password: 'Wrong1234' } });
+  await request('POST', '/auth/login', 401, { ...guest, json: { ...credentials, email: 'absent@example.com' } });
+  const restarted = execFileSync(process.execPath, ['-e',
+    'const { authenticate } = require("./data/accounts"); console.log(JSON.stringify(authenticate(JSON.parse(process.argv[1]))));',
+    JSON.stringify(credentials)], { cwd: path.join(__dirname, '..'), encoding: 'utf8' });
+  assert.equal(JSON.parse(restarted).id, created.user.id);
+  const loggedIn = await request('POST', '/auth/login', 200, { ...guest, json: credentials });
+  const session = { ...guest, headers: { Cookie: loggedIn.headers.get('set-cookie').split(';')[0] } };
+  assert.equal((await request('GET', '/session', 200, session)).body.user.id, created.user.id);
+  await request('POST', '/rooms', 403, { ...session, json: room });
+  await request('PATCH', recordPath, 409, { credential: superToken, json: { email: 'changed@example.com' } });
+  await request('DELETE', recordPath, 204, { credential: superToken });
+  assert.equal((await request('GET', '/session', 200, session)).body.user, null);
+  await request('POST', '/auth/login', 401, { ...guest, json: credentials });
+  assert.ok(!JSON.parse(fs.readFileSync(process.env.BOOKING_STORE_PATH, 'utf8')).accounts.some(item => item.userId === created.user.id));
 });
 
 for (const [resource, initial, changes, invalid] of [

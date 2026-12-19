@@ -37,10 +37,13 @@ export default function Layout() {
               <a className="nav-link" href="/api-docs/">Swagger</a>
               {user
                 ? <button className="nav-logout nav-link" onClick={onLogout}>Выход</button>
-                : <NavLink to="/login" className={linkClass}>Вход</NavLink>}
+                : <>
+                  <NavLink to="/login" className={linkClass}>Вход</NavLink>
+                  <NavLink to="/register" className={linkClass}>Регистрация</NavLink>
+                </>}
             </nav>
           </div>
-          <span className="account-label">{loading ? 'Проверка сессии…' : user?.name || 'Гость'}</span>
+          <span className="account-label">{loading ? 'Проверка сессии…' : user?.email || user?.name || 'Гость'}</span>
         </div>
       </header>
       <main className="container main-content">

@@ -59,6 +59,7 @@ function seedState() {
     rooms: seedRooms.map(record => ({ ...record, revision: 0 })),
     users: seedUsers.map(record => ({ ...record, revision: 0 })),
     bookings: seedBookings.map(record => ({ ...record, revision: 0 })),
+    accounts: [],
     nextIds: { rooms: 4, users: 2, bookings: 2 },
     archive: []
   };
@@ -107,6 +108,19 @@ function loadState() {
     if (!Number.isSafeInteger(saved.nextIds[resource]) || saved.nextIds[resource] <= highestId) {
       throw new Error('Некорректный счётчик ID ' + resource);
     }
+  }
+  // Снимки предыдущей версии не содержали учётных записей.
+  if (saved.accounts === undefined) saved.accounts = [];
+  if (!Array.isArray(saved.accounts)) throw new Error('Некорректный список учётных записей.');
+  const accountIds = new Set();
+  for (const account of saved.accounts) {
+    if (!account || !Number.isSafeInteger(account.userId) || accountIds.has(account.userId) ||
+        !saved.users.some(user => user.id === account.userId && user.email === account.email) ||
+        typeof account.credentialHash !== 'string' ||
+        !/^scrypt\$[a-f0-9]{32}\$[a-f0-9]{64}$/.test(account.credentialHash)) {
+      throw new Error('Некорректная учётная запись.');
+    }
+    accountIds.add(account.userId);
   }
   return saved;
 }
@@ -206,6 +220,10 @@ function createCollection(resource) {
       return structuredClone(record);
     },
     replace(id, values, current, actor, operation = 'update') {
+      if (resource === 'users' && values.email !== current.email &&
+          state.accounts.some(account => account.userId === id)) {
+        throw new ApiError(409, 'conflict', 'Нельзя изменить почту зарегистрированной учётной записи через CRUD.');
+      }
       const candidate = { ...values, id, revision: current.revision };
       if (isDeepStrictEqual(current, candidate)) return current;
       if (current.revision >= Number.MAX_SAFE_INTEGER) throw new Error('Исчерпаны версии записи.');
@@ -223,6 +241,7 @@ function createCollection(resource) {
       commit({
         ...state,
         [resource]: state[resource].filter(item => item.id !== id),
+        accounts: resource === 'users' ? state.accounts.filter(account => account.userId !== id) : state.accounts,
         archive: [...state.archive, event]
       });
     }
@@ -233,6 +252,35 @@ const rooms = createCollection('rooms');
 const users = createCollection('users');
 const bookings = createCollection('bookings');
 
+function registerAccount(email, credentialHash) {
+  verifySnapshot();
+  if (state.users.some(user => user.email === email)) {
+    throw new ApiError(409, 'conflict', 'Такая почта уже зарегистрирована.');
+  }
+  const id = state.nextIds.users;
+  if (id >= Number.MAX_SAFE_INTEGER) throw new Error('Исчерпаны идентификаторы.');
+  const user = { id, name: email.split('@')[0], email, revision: 0 };
+  // Пользователь и его секретные данные записываются одним атомарным снимком.
+  commit({
+    ...state,
+    users: [...state.users, user],
+    accounts: [...state.accounts, { userId: id, email, credentialHash }],
+    nextIds: { ...state.nextIds, users: id + 1 }
+  });
+  return structuredClone(user);
+}
+
+function findAccount(email) {
+  verifySnapshot();
+  return structuredClone(state.accounts.find(account => account.email === email));
+}
+
+function getRegisteredUser(id) {
+  verifySnapshot();
+  if (!state.accounts.some(account => account.userId === id)) return undefined;
+  return users.get(id);
+}
+
 function roomNumberInUse(roomNumber, exceptId) {
   return rooms.list().some(room => room.roomNumber === roomNumber && room.id !== exceptId);
 }
@@ -241,4 +289,4 @@ function hasRoomBookings(roomId) {
   return bookings.list().some(booking => booking.roomId === roomId);
 }
 
-module.exports = { rooms, users, bookings, roomNumberInUse, hasRoomBookings };
+module.exports = { rooms, users, bookings, roomNumberInUse, hasRoomBookings, registerAccount, findAccount, getRegisteredUser };
