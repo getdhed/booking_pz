@@ -48,68 +48,30 @@ function validateWebRoom(body) {
   }
 
   function integer(field, label) {
-  const rules = settings[field];
-  const value = body[field];
+    const rules = settings[field];
+    const value = body[field];
+    const message = `${label}: требуется целое число от ${rules.min} до ${rules.max}.`;
 
-  if (
-    (value === undefined || value === null || value === '') &&
-    !rules.required
-  ) {
-    room[field] = null;
-    return;
-  }
-
-  const normalized =
-    typeof value === 'string'
-      ? value.trim()
-      : value;
-
-  if (
-    typeof normalized !== 'string' &&
-    typeof normalized !== 'number'
-  ) {
-    errors.push(
-      `${label}: требуется целое число от ${rules.min} до ${rules.max}.`
-    );
-    return;
-  }
-
-  if (typeof normalized === 'string') {
-    const maxLength = Math.max(
-      String(rules.min).length,
-      String(rules.max).length
-    );
-
-    if (normalized.length > maxLength) {
-      errors.push(
-        `${label}: требуется целое число от ${rules.min} до ${rules.max}.`
-      );
+    if ((value === undefined || value === null || value === '') && !rules.required) {
+      room[field] = null;
       return;
     }
 
-    if (!/^-?\d+$/.test(normalized)) {
-      errors.push(
-        `${label}: требуется целое число от ${rules.min} до ${rules.max}.`
-      );
+    const isDigitString = typeof value === 'string' && value.length > 0 &&
+      !/[^0-9]/.test(value) && value.length <= String(rules.max).length;
+    if (typeof value !== 'number' && !isDigitString) {
+      errors.push(message);
       return;
     }
+
+    const number = Number(value);
+    if (!Number.isSafeInteger(number) || number < rules.min || number > rules.max) {
+      errors.push(message);
+      return;
+    }
+
+    room[field] = number;
   }
-
-  const number = Number(normalized);
-
-  if (
-    !Number.isSafeInteger(number) ||
-    number < rules.min ||
-    number > rules.max
-  ) {
-    errors.push(
-      `${label}: требуется целое число от ${rules.min} до ${rules.max}.`
-    );
-    return;
-  }
-
-  room[field] = number;
-}
 
   text('name', 'Название');
   text('roomNumber', 'Номер комнаты');

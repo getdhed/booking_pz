@@ -450,6 +450,33 @@ test('Две сессии редактируют комнату, незатро�
   await request('DELETE', recordPath + '?revision=2', 204);
 });
 
+test('Форма комнаты принимает только целые значения этажа и вместимости в допустимом диапазоне', async () => {
+  const cookie = await login('admin', token);
+  const fields = { ...room, roomNumber: 'STRICT-DIGITS', floor: 100, capacity: 1000 };
+  const submit = (path, values) => fetch(siteUrl + path, {
+    method: 'POST', headers: { Cookie: cookie },
+    body: new URLSearchParams(values), redirect: 'manual'
+  });
+
+  for (const field of ['floor', 'capacity']) {
+    const invalidValues = ['abc', '1e2', '1.5', '+1', '-1', ' 1', '1\n', '0', field === 'floor' ? '101' : '1001'];
+    for (const value of invalidValues) {
+      const response = await submit('/add', { ...fields, [field]: value });
+      assert.equal(response.status, 400, `${field}: ${JSON.stringify(value)}`);
+    }
+  }
+
+  assert.equal((await submit('/add', fields)).status, 303);
+  const { body: records } = await request('GET', '/rooms', 200);
+  const created = records.find(record => record.roomNumber === fields.roomNumber);
+  assert.equal(created.floor, 100);
+  assert.equal(created.capacity, 1000);
+  const invalidEdit = await submit(`/item/${created.id}/edit`, { ...fields, capacity: '1e3', revision: 0 });
+  assert.equal(invalidEdit.status, 400);
+  assert.equal((await request('GET', '/rooms/' + created.id, 200)).body.capacity, 1000);
+  await request('DELETE', '/rooms/' + created.id, 204);
+});
+
 test('Снимок сохраняется между процессами, сбой записи не меняет данные и архив', async t => {
   const { body: created } = await request('POST', '/rooms', 201, { json: room });
   const recordPath = '/rooms/' + created.id;

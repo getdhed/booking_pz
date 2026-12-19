@@ -84,12 +84,13 @@
       <input
         id="floor"
         name="floor"
-        type="number"
+        type="text"
+        inputmode="numeric"
+        pattern="[0-9]+"
         value="<%= values.floor ?? '' %>"
-        min="<%= validation.floor.min %>"
-        max="<%= validation.floor.max %>"
-        step="1"
-        data-max-digits="<%= String(validation.floor.max).length %>"
+        maxlength="<%= String(validation.floor.max).length %>"
+        data-min-value="<%= validation.floor.min %>"
+        data-max-value="<%= validation.floor.max %>"
         <%= validation.floor.required ? 'required' : '' %>
       >
       <small>От <%= validation.floor.min %> до <%= validation.floor.max %></small>
@@ -100,12 +101,13 @@
       <input
         id="capacity"
         name="capacity"
-        type="number"
+        type="text"
+        inputmode="numeric"
+        pattern="[0-9]+"
         value="<%= values.capacity ?? '' %>"
-        min="<%= validation.capacity.min %>"
-        max="<%= validation.capacity.max %>"
-        step="1"
-        data-max-digits="<%= String(validation.capacity.max).length %>"
+        maxlength="<%= String(validation.capacity.max).length %>"
+        data-min-value="<%= validation.capacity.min %>"
+        data-max-value="<%= validation.capacity.max %>"
         <%= validation.capacity.required ? 'required' : '' %>
       >
       <small>От <%= validation.capacity.min %> до <%= validation.capacity.max %> человек</small>

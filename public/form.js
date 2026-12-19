@@ -4,7 +4,7 @@
   );
 
   const numericFields = Array.from(
-    document.querySelectorAll('input[type="number"][data-max-digits]')
+    document.querySelectorAll('input[data-min-value][data-max-value]')
   );
 
   const formFields = Array.from(
@@ -57,27 +57,32 @@
     field.addEventListener('input', () => update(field));
   });
 
-  // Ограничение количества цифр в числовых полях
+  // В числовых полях разрешаем только цифры при вводе и вставке.
   numericFields.forEach((field) => {
-    const maxDigits = Number(field.dataset.maxDigits);
+    const digitsOnly = value => !/[^0-9]/.test(value);
+    let previousValue = digitsOnly(field.value) && field.value.length <= field.maxLength
+      ? field.value
+      : '';
+
+    field.addEventListener('beforeinput', (event) => {
+      if (typeof event.data === 'string' && !digitsOnly(event.data)) {
+        event.preventDefault();
+      }
+    });
 
     field.addEventListener('input', () => {
-      if (field.value.length > maxDigits) {
-        field.value = field.value.slice(0, maxDigits);
+      if (digitsOnly(field.value) && field.value.length <= field.maxLength) {
+        previousValue = field.value;
+      } else {
+        field.value = previousValue;
       }
     });
 
     field.addEventListener('paste', (event) => {
-      const pastedText =
-        event.clipboardData?.getData('text') || '';
-
-      if (
-        pastedText.length > maxDigits ||
-        field.value.length + pastedText.length > maxDigits
-      ) {
+      const pastedText = event.clipboardData?.getData('text') || '';
+      const nextLength = field.value.length - (field.selectionEnd - field.selectionStart) + pastedText.length;
+      if (!digitsOnly(pastedText) || nextLength > field.maxLength) {
         event.preventDefault();
-        field.setCustomValidity(validationMessage);
-        field.reportValidity();
       }
     });
   });
@@ -87,6 +92,15 @@
   function updateValidation(field) {
     // Сначала убираем старое пользовательское сообщение.
     field.setCustomValidity('');
+
+    if (field.hasAttribute('data-min-value') && field.value !== '') {
+      const number = Number(field.value);
+      if (field.value.length > field.maxLength || !Number.isSafeInteger(number) ||
+          number < Number(field.dataset.minValue) || number > Number(field.dataset.maxValue)) {
+        field.setCustomValidity(`Введите целое число от ${field.dataset.minValue} до ${field.dataset.maxValue}.`);
+        return;
+      }
+    }
 
     // После этого браузер снова проверяет:
     // required, min, max, step, pattern и т.д.
@@ -105,9 +119,11 @@
     });
 
     field.addEventListener('invalid', () => {
-      field.setCustomValidity(validationMessage);
+      updateValidation(field);
     });
   });
+
+  numericFields.forEach(updateValidation);
 
   let pendingFrame;
 
