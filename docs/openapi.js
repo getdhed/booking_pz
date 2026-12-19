@@ -153,16 +153,54 @@ paths['/bookings/{id}/cancel'] = {
     responses: { 200: response('Отменено', ref('Booking')), ...errors(400, 401, 403, 404, 409, 429, 500) } }
 };
 
+const sessionRoles = { type: 'string', enum: ['user', 'admin', 'superadmin'] };
+const sessionUser = {
+  type: 'object', nullable: true, required: ['role', 'name'],
+  properties: { role: sessionRoles, name: string }
+};
+const loginOption = {
+  type: 'object', required: ['role', 'name', 'requiresToken'],
+  properties: { role: sessionRoles, name: string, requiresToken: { type: 'boolean' } }
+};
+paths['/session'] = {
+  get: {
+    tags: ['Сессия'], summary: 'Проверить текущую сессию',
+    responses: { 200: response('Состояние входа и доступные роли', {
+      type: 'object', required: ['user', 'loginOptions'],
+      properties: { user: sessionUser, loginOptions: arrayOf(loginOption) }
+    }) }
+  },
+  post: {
+    tags: ['Сессия'], summary: 'Войти в учебном режиме',
+    requestBody: body({
+      type: 'object', required: ['role'], properties: { role: sessionRoles, token: string }
+    }, { role: 'user' }),
+    responses: { 200: response('Сессия открыта', {
+      type: 'object', required: ['user'], properties: { user: sessionUser }
+    }), ...errors(400, 401, 403, 413, 415, 429, 500) }
+  },
+  delete: {
+    tags: ['Сессия'], summary: 'Выйти из системы',
+    responses: { 204: response('Сессия закрыта'), ...errors(403, 429, 500) }
+  }
+};
+paths['/validation'] = {
+  get: {
+    tags: ['Сессия'], summary: 'Получить правила валидации комнаты',
+    responses: { 200: response('Границы и обязательность полей', { type: 'object' }) }
+  }
+};
+
 module.exports = {
   openapi: '3.0.3',
-  info: { title: 'REST API бронирования переговорных комнат', version: '2.0.0',
-    description: 'ПЗ №2. CRUD трёх ресурсов. Оптимистическая блокировка по revision, история операций и конфликтов. Для запросов с записью авторизуйтесь Bearer-токеном.' },
+  info: { title: 'REST API бронирования переговорных комнат', version: '3.0.0',
+    description: 'ПЗ №3. CRUD трёх ресурсов, сессия React-клиента, оптимистическая блокировка по revision и история операций.' },
   servers: [{ url: '/api' }],
-  tags: Object.values(resources).map(resource => ({ name: resource.name })),
+  tags: [...Object.values(resources).map(resource => ({ name: resource.name })), { name: 'Сессия' }],
   components: {
     securitySchemes: {
       bearerAuth: { type: 'http', scheme: 'bearer' },
-      sessionCookie: { type: 'apiKey', in: 'cookie', name: 'pz22_session' }
+      sessionCookie: { type: 'apiKey', in: 'cookie', name: 'pz23_session' }
     },
     schemas
   },

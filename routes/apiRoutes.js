@@ -4,6 +4,9 @@ const { validateRoom, validateUser, validateBooking } = require('../validation/a
 const requireWriteAccess = require('../middlewares/apiAuth');
 const { ApiError } = require('../middlewares/apiErrors');
 const createWriteRateLimit = require('../middlewares/rateLimit');
+const { loginOptions, matchesToken, roleNames } = require('../config/access');
+const { sessionRole, startSession, endSession, isSameOrigin } = require('../middlewares/webSession');
+const validationSettings = require('../config/validationSettings');
 const {
   createCrudController, checkRoomDeletion, checkUserDeletion, listRoomBookings, listUserBookings, cancelBooking
 } = require('../controllers/apiController');
@@ -59,6 +62,44 @@ function crudRoutes(resource, controller) {
 
 const apiRoutes = express.Router();
 apiRoutes.use(createWriteRateLimit());
+
+// React и прежние EJS-страницы используют одну серверную сессию.
+function requireSameOrigin(req, res, next) {
+  if (!isSameOrigin(req)) {
+    return next(new ApiError(403, 'forbidden', 'Отправьте запрос со страницы этого сайта.'));
+  }
+  next();
+}
+
+function sessionUser(role) {
+  return role ? { role, name: roleNames[role] } : null;
+}
+
+apiRoutes.route('/session')
+  .get((req, res) => {
+    res.set('Cache-Control', 'no-store').json({
+      user: sessionUser(sessionRole(req)),
+      loginOptions
+    });
+  })
+  .post(requireSameOrigin, requireJson, (req, res, next) => {
+    const option = loginOptions.find(entry => entry.role === req.body?.role);
+    if (!option) {
+      return next(new ApiError(400, 'validation_error', 'Выберите доступную роль.'));
+    }
+    if (option.requiresToken && !matchesToken(option.role, req.body?.token)) {
+      return next(new ApiError(401, 'unauthorized', 'Неверный токен для этой роли.'));
+    }
+    startSession(req, res, option.role);
+    res.set('Cache-Control', 'no-store').json({ user: sessionUser(option.role) });
+  })
+  .delete(requireSameOrigin, (req, res) => {
+    endSession(req, res);
+    res.status(204).end();
+  })
+  .all(handleOtherMethods('GET, HEAD, OPTIONS, POST, DELETE'));
+
+apiRoutes.get('/validation', (req, res) => res.json(validationSettings));
 
 apiRoutes.route('/rooms/:id/bookings')
   .get(listRoomBookings)

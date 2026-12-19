@@ -1,6 +1,6 @@
 {
   "info": {
-    "name": "Booking — ПЗ22 REST API",
+    "name": "Booking — ПЗ23 REST API",
     "description": "CRUD, проверки ролей, валидации, конфликтов, связей и архива. Запускайте по порядку из Collection Runner. Созданные активные записи удаляются в конце.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
@@ -17,7 +17,7 @@
   "variable": [
     {
       "key": "baseUrl",
-      "value": "http://127.0.0.1:3001/api"
+      "value": "http://127.0.0.1:3002/api"
     },
     {
       "key": "adminToken",

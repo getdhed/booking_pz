@@ -1,8 +1,10 @@
 # REST API бронирования переговорных комнат
 
-Базовый адрес: **http://127.0.0.1:3001/api**. Запуск из папки ПЗ №2: `npm ci`, затем `npm run dev`. Интерактивная документация — [Swagger UI](http://127.0.0.1:3001/api-docs/), схема — [OpenAPI JSON](http://127.0.0.1:3001/openapi.json). Комнаты, пользователи и бронирования хранятся в массивах, а изменения и архив сохраняются в атомарном JSON-снимке `data/store.json`, поэтому сохраняются при перезапуске.
+Базовый адрес: **http://127.0.0.1:3002/api**. Запуск из папки ПЗ №3: `npm ci`, затем `npm run server`. Интерактивная документация — [Swagger UI](http://127.0.0.1:3002/api-docs/), схема — [OpenAPI JSON](http://127.0.0.1:3002/openapi.json). Комнаты, пользователи и бронирования хранятся в массивах, а изменения и архив сохраняются в атомарном JSON-снимке `data/store.json`, поэтому сохраняются при перезапуске.
 
 ## Формат запросов
+
+React-клиент использует `GET /session` для получения текущей роли и доступных вариантов входа. Для входа отправьте `POST /session` с JSON `{"role":"user"}` (роли `admin` и `superadmin` при необходимости принимают поле `token`). При успешном входе сервер устанавливает cookie `pz23_session`. Запрос `DELETE /session` завершает сессию. Правила валидации комнаты доступны через `GET /validation`.
 
 - В URL `{id}` — положительный целочисленный ID. В JSON все идентификаторы и числовые поля передаются как числа. ID присваивает сервер.
 - Для POST с телом, PUT и PATCH передавайте заголовок `Content-Type: application/json`.
@@ -188,12 +190,12 @@
 
 ## Запросы для проверки
 
-На странице [«Проверка API»](http://127.0.0.1:3001/api-check) доступны кнопки операций вашей роли, примеры JSON и ответы сервера. Чтобы увидеть ошибку после удаления, удалите выбранную запись и нажмите «Открыть» с тем же ID.
+На странице [«Проверка API»](http://127.0.0.1:3002/api-check) доступны кнопки операций вашей роли, примеры JSON и ответы сервера. Чтобы увидеть ошибку после удаления, удалите выбранную запись и нажмите «Открыть» с тем же ID.
 
 Посмотреть список комнат:
 
 ~~~powershell
-curl.exe -i http://127.0.0.1:3001/api/rooms
+curl.exe -i http://127.0.0.1:3002/api/rooms
 ~~~
 
 Создать пользователя из PowerShell:
@@ -201,7 +203,7 @@ curl.exe -i http://127.0.0.1:3001/api/rooms
 ~~~powershell
 $headers = @{ Authorization = 'Bearer pz22-super-demo' }
 $body = @{ name = 'Иван Петров'; email = 'ivan@example.com' } | ConvertTo-Json
-Invoke-RestMethod -Method Post -Uri http://127.0.0.1:3001/api/users -Headers $headers -ContentType 'application/json' -Body $body
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:3002/api/users -Headers $headers -ContentType 'application/json' -Body $body
 ~~~
 
 В Postman импортируйте коллекцию [Booking-pz22.postman_collection.json](postman/Booking-pz22.postman_collection.json) и запустите её через Collection Runner. Коллекция создаёт собственные тестовые записи, запоминает ID и версии, демонстрирует CRUD, ошибки, конфликт, архив и удаляет созданные активные записи. Для проверки конкретных запросов можно также использовать Swagger или страницу «Проверка API».

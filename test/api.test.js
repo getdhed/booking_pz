@@ -86,7 +86,7 @@ async function login(role, credential, session) {
   });
   assert.equal(response.status, 303);
   const cookie = response.headers.get('set-cookie');
-  assert.match(cookie, /^pz22_session=/);
+  assert.match(cookie, /^pz23_session=/);
   assert.match(cookie, /HttpOnly/);
   return cookie.split(';')[0];
 }
@@ -137,6 +137,39 @@ test('Права на сайте определяются ролью сесси�
   });
   assert.equal(logout.status, 303);
   await request('POST', '/users', 401, { ...superAdmin, json: user });
+});
+
+test('React-сессия открывается через API, учитывает роль и закрывается при выходе', async () => {
+  const guest = { authenticated: false };
+  const initial = await request('GET', '/session', 200, guest);
+  assert.equal(initial.body.user, null);
+  assert.deepEqual(initial.body.loginOptions.map(option => option.role), ['user', 'admin', 'superadmin']);
+  await request('POST', '/session', 400, { ...guest, json: { role: 'unknown' } });
+  await request('POST', '/session', 403, {
+    ...guest, json: { role: 'user' }, headers: { Origin: 'https://other.example' }
+  });
+
+  const loggedIn = await request('POST', '/session', 200, { ...guest, json: { role: 'user' } });
+  const userCookie = loggedIn.headers.get('set-cookie').split(';')[0];
+  assert.match(userCookie, /^pz23_session=/);
+  assert.equal(loggedIn.body.user.role, 'user');
+  const viewer = { ...guest, headers: { Cookie: userCookie } };
+  assert.equal((await request('GET', '/session', 200, viewer)).body.user.role, 'user');
+  await request('POST', '/rooms', 403, { ...viewer, json: room });
+
+  const admin = await request('POST', '/session', 200, {
+    ...viewer, json: { role: 'admin', token }
+  });
+  const adminCookie = admin.headers.get('set-cookie').split(';')[0];
+  const administrator = { ...guest, headers: { Cookie: adminCookie } };
+  assert.equal(admin.body.user.role, 'admin');
+  assert.equal((await request('GET', '/session', 200, viewer)).body.user, null);
+  const created = await request('POST', '/rooms', 201, { ...administrator, json: room });
+  await request('DELETE', '/rooms/' + created.body.id, 204, administrator);
+  await request('DELETE', '/session', 204, administrator);
+  assert.equal((await request('GET', '/session', 200, administrator)).body.user, null);
+  await request('POST', '/rooms', 401, { ...administrator, json: room });
+  assert.ok((await request('GET', '/validation', 200, guest)).body.room.capacity.max);
 });
 
 for (const [resource, initial, changes, invalid] of [

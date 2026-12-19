@@ -15,7 +15,7 @@ const { validateStoredResources } = require('./validation/apiResources');
 validateStoredResources();
 
 const app = express();
-const port = Number(process.env.PORT || 3001);
+const port = Number(process.env.PORT || 3002);
 
 app.disable('x-powered-by');
 app.locals.currentUser = null;
@@ -36,7 +36,7 @@ app.use(webErrorHandler);
 
 if (require.main === module) {
   const server = app.listen(port, '127.0.0.1', () => {
-    fileLogger.log('Сервер ПЗ №2 запущен на http://127.0.0.1:' + server.address().port);
+    fileLogger.log('Сервер ПЗ №3 запущен на http://127.0.0.1:' + server.address().port);
   });
   server.on('error', error => {
     fileLogger.error('Не удалось запустить сервер:', error.message);

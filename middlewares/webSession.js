@@ -1,11 +1,11 @@
 const { randomBytes } = require('node:crypto');
 
-const cookieName = 'pz22_session';
+const cookieName = 'pz23_session';
 const sessionLifetime = 8 * 60 * 60 * 1000;
 const sessions = new Map();
 
 function sessionId(req) {
-  const match = /(?:^|;\s*)pz22_session=([a-f0-9]{64})(?:;|$)/.exec(req.get('Cookie') || '');
+  const match = /(?:^|;\s*)pz23_session=([a-f0-9]{64})(?:;|$)/.exec(req.get('Cookie') || '');
   return match?.[1];
 }
 
