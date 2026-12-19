@@ -85,6 +85,7 @@ async function login(role, credential, session) {
     redirect: 'manual'
   });
   assert.equal(response.status, 303);
+  assert.equal(response.headers.get('location'), '/');
   const cookie = response.headers.get('set-cookie');
   assert.match(cookie, /^pz22_session=/);
   assert.match(cookie, /HttpOnly/);
@@ -108,7 +109,10 @@ test('Только токен супер-администратора разре
 
 test('Права на сайте определяются ролью сессии, смена роли и выход закрывают старую сессию', async () => {
   const page = await fetch(siteUrl + '/login');
-  assert.match(await page.text(), /Супер-администратор/);
+  const html = await page.text();
+  assert.match(html, /Супер-администратор/);
+  assert.doesNotMatch(html, /\/api-check/);
+  assert.equal((await fetch(siteUrl + '/api-check')).status, 404);
   const guest = { authenticated: false };
   const userCookie = await login('user');
   const viewer = { ...guest, headers: { Cookie: userCookie } };

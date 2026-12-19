@@ -73,20 +73,13 @@ function createWebRoutes() {
       }
 
       startSession(req, res, option.role);
-      return res.redirect(303, option.role === 'superadmin' ? '/api-check?resource=users' : '/');
+      return res.redirect(303, '/');
     }
   );
   router.post('/logout', webAuth.requireSameOrigin, (req, res) => {
     endSession(req, res);
     res.redirect(303, '/login');
   });
-  router.get('/api-check', (req, res) => {
-    const resource = ['rooms', 'users', 'bookings'].includes(req.query.resource)
-      ? req.query.resource
-      : 'rooms';
-    res.render('api-check', { title: 'Проверка API', resource });
-  });
-
   router.get('/', webAuth.requireUser, (req, res) => {
     res.render('index', { title: 'Переговорные комнаты', rooms: rooms.list() });
   });
