@@ -575,3 +575,36 @@ test('Блокировка PostgreSQL ограничивает время ожи
   const { body: created } = await request('POST', '/rooms', 201, { json: room });
   await request('DELETE', '/rooms/' + created.id, 204);
 });
+
+test('Подстановка хэша другого аккаунта: вход отклонён с HTTP 401', async () => {
+  const guest = { authenticated: false };
+  const owner = { email: 'hash-owner@example.com', password: 'OwnerDemo123' };
+  const other = { email: 'hash-other@example.com', password: 'OtherDemo456' };
+  const { body: { user: ownerUser } } = await request('POST', '/auth/register', 201, { ...guest, json: owner });
+  const { body: { user: otherUser } } = await request('POST', '/auth/register', 201, { ...guest, json: other });
+
+  await request('POST', '/auth/login', 200, { ...guest, json: owner });
+  await request('POST', '/auth/login', 200, { ...guest, json: other });
+  console.log('До подстановки: оба тестовых аккаунта входят со своими паролями → 200.');
+
+  const { rows: [original] } = await pool.query('SELECT credential_hash FROM accounts WHERE user_id = $1', [otherUser.id]);
+  // Имитируем подстановку только в созданной тестом схеме PostgreSQL.
+  await pool.query(
+    'UPDATE accounts AS target SET credential_hash = source.credential_hash ' +
+      'FROM accounts AS source WHERE target.user_id = $1 AND source.user_id = $2',
+    [otherUser.id, ownerUser.id]
+  );
+  try {
+    const response = await request('POST', '/auth/login', 401, {
+      ...guest, json: { email: other.email, password: owner.password }
+    });
+    assert.equal(response.body.error.code, 'unauthorized');
+    assert.equal(response.headers.get('set-cookie'), null);
+    console.log('После подстановки: чужая почта + пароль владельца хэша → 401, сессия не создана.');
+    await request('POST', '/auth/login', 200, { ...guest, json: owner });
+  } finally {
+    await pool.query('UPDATE accounts SET credential_hash = $1 WHERE user_id = $2', [original.credential_hash, otherUser.id]);
+  }
+  await request('POST', '/auth/login', 200, { ...guest, json: other });
+  console.log('После восстановления исходного хэша: вход второго аккаунта → 200.');
+});
