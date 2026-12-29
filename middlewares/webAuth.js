@@ -1,8 +1,8 @@
 const { canWrite } = require('../config/access');
 const { sessionUser, isSameOrigin } = require('./webSession');
 
-function webAuth(req, res, next) {
-  req.webUser = sessionUser(req);
+async function webAuth(req, res, next) {
+  req.webUser = await sessionUser(req);
   const role = req.webUser?.role;
   res.locals.currentUser = req.webUser;
   res.locals.canManageRooms = canWrite(role, 'rooms');

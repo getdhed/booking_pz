@@ -1,16 +1,16 @@
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const { after, before, mock, test } = require('node:test');
-const fs = require('node:fs');
-const os = require('node:os');
+const { randomUUID } = require('node:crypto');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const lockfile = require('proper-lockfile');
-const temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'pz22-test-'));
-process.env.BOOKING_STORE_PATH = path.join(temporaryDirectory, 'store.json');
+const testSchema = 'pz23_test_' + randomUUID().replaceAll('-', '');
+process.env.BOOKING_DB_SCHEMA = testSchema;
 process.env.RATE_LIMIT_MAX = '1000';
 const app = require('../server');
+const { pool, quoteIdentifier } = require('../config/database');
 const { rooms } = require('../data/store');
+const { matchesCredentials } = require('../utils/credentialHash');
 const createWriteRateLimit = require('../middlewares/rateLimit');
 const fileLogger = require('../utils/fileLogger');
 
@@ -25,6 +25,7 @@ let baseUrl;
 
 before(async () => {
   mock.method(fileLogger, 'log', () => {});
+  await app.prepareDatabase({ importLegacy: false });
   server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   siteUrl = 'http://127.0.0.1:' + server.address().port;
@@ -36,8 +37,11 @@ after(async () => {
     await new Promise(resolve => server.close(resolve));
   }
   mock.restoreAll();
-  if (fs.existsSync(process.env.BOOKING_STORE_PATH)) fs.unlinkSync(process.env.BOOKING_STORE_PATH);
-  fs.rmdirSync(temporaryDirectory);
+  try {
+    await pool.query('DROP SCHEMA IF EXISTS ' + quoteIdentifier(testSchema) + ' CASCADE');
+  } finally {
+    await pool.end();
+  }
 });
 
 async function request(method, path, expected, options = {}) {
@@ -199,15 +203,16 @@ test('Регистрация сохраняет совместный хэш, о�
   const publicUser = (await request('GET', recordPath, 200, guest)).body;
   assert.equal(publicUser.email, credentials.email);
   assert.equal(publicUser.credentialHash, undefined);
-  const snapshot = fs.readFileSync(process.env.BOOKING_STORE_PATH, 'utf8');
-  const account = JSON.parse(snapshot).accounts.find(item => item.userId === created.user.id);
+  const { rows: [account] } = await pool.query('SELECT email, credential_hash FROM accounts WHERE user_id = $1', [created.user.id]);
   assert.equal(account.email, credentials.email);
-  assert.match(account.credentialHash, /^scrypt\$[a-f0-9]{32}\$[a-f0-9]{64}$/);
-  assert.ok(!snapshot.includes(credentials.password));
+  assert.match(account.credential_hash, /^scrypt\$[a-f0-9]{32}\$[a-f0-9]{64}$/);
+  assert.ok(matchesCredentials(credentials.email, credentials.password, account.credential_hash));
+  assert.equal(matchesCredentials('other-account@example.com', credentials.password, account.credential_hash), false);
   await request('POST', '/auth/login', 401, { ...guest, json: { ...credentials, password: 'Wrong1234' } });
   await request('POST', '/auth/login', 401, { ...guest, json: { ...credentials, email: 'absent@example.com' } });
   const restarted = execFileSync(process.execPath, ['-e',
-    'const { authenticate } = require("./data/accounts"); console.log(JSON.stringify(authenticate(JSON.parse(process.argv[1]))));',
+    'const { authenticate } = require("./data/accounts"); const { pool } = require("./config/database"); ' +
+      'authenticate(JSON.parse(process.argv[1])).then(user => console.log(JSON.stringify(user))).finally(() => pool.end());',
     JSON.stringify(credentials)], { cwd: path.join(__dirname, '..'), encoding: 'utf8' });
   assert.equal(JSON.parse(restarted).id, created.user.id);
   const loggedIn = await request('POST', '/auth/login', 200, { ...guest, json: credentials });
@@ -218,7 +223,7 @@ test('Регистрация сохраняет совместный хэш, о�
   await request('DELETE', recordPath, 204, { credential: superToken });
   assert.equal((await request('GET', '/session', 200, session)).body.user, null);
   await request('POST', '/auth/login', 401, { ...guest, json: credentials });
-  assert.ok(!JSON.parse(fs.readFileSync(process.env.BOOKING_STORE_PATH, 'utf8')).accounts.some(item => item.userId === created.user.id));
+  assert.equal((await pool.query('SELECT 1 FROM accounts WHERE user_id = $1', [created.user.id])).rowCount, 0);
 });
 
 for (const [resource, initial, changes, invalid] of [
@@ -528,45 +533,45 @@ test('Две сессии редактируют комнату, незатро�
   await request('DELETE', recordPath + '?revision=2', 204);
 });
 
-test('Снимок сохраняется между процессами, сбой записи не меняет данные и архив', async t => {
+test('Данные сохраняются между процессами, ошибка записи архива откатывает изменение комнаты', async t => {
   const { body: created } = await request('POST', '/rooms', 201, { json: room });
   const recordPath = '/rooms/' + created.id;
   const updated = (await request('PATCH', recordPath, 200, { json: { capacity: 44 } })).body;
   const history = (await request('GET', recordPath + '/history', 200)).body;
   const readFromNewProcess = () => JSON.parse(execFileSync(process.execPath, ['-e',
-    'const { rooms } = require("./data/store"); console.log(JSON.stringify({ records: rooms.list(), history: rooms.history() }));'
+    'const { rooms, readStore } = require("./data/store"); const { pool } = require("./config/database"); ' +
+      'readStore(() => ({ records: rooms.list(), history: rooms.history() })).then(result => console.log(JSON.stringify(result))).finally(() => pool.end());'
   ], { cwd: path.join(__dirname, '..'), encoding: 'utf8' }));
   const restarted = readFromNewProcess();
   assert.deepEqual(restarted.records.find(item => item.id === created.id), updated);
   assert.ok(restarted.history.some(event => event.archiveId === history[0].archiveId));
   t.mock.method(fileLogger, 'error', () => {});
-  const rename = t.mock.method(fs, 'renameSync', () => { throw new Error('test disk failure'); }, { times: 1 });
-  await request('PATCH', recordPath, 500, { json: { capacity: 55 } });
-  rename.mock.restore();
+  await pool.query("ALTER TABLE archive ADD CONSTRAINT test_archive_write CHECK (event->'after'->>'capacity' IS DISTINCT FROM '55') NOT VALID");
+  try {
+    await request('PATCH', recordPath, 500, { json: { capacity: 55 } });
+  } finally {
+    await pool.query('ALTER TABLE archive DROP CONSTRAINT test_archive_write');
+  }
   assert.deepEqual((await request('GET', recordPath, 200)).body, updated);
   assert.deepEqual((await request('GET', recordPath + '/history', 200)).body, history);
   assert.deepEqual(readFromNewProcess().records.find(item => item.id === created.id), updated);
   await request('DELETE', recordPath, 204);
 });
 
-test('Блокировка и внешний сбой файла исключают перезапись снимка', async t => {
-  const snapshot = fs.readFileSync(process.env.BOOKING_STORE_PATH, 'utf8');
+test('Блокировка PostgreSQL ограничивает время ожидания записи и оставляет чтение доступным', async t => {
+  const snapshot = (await request('GET', '/rooms', 200)).body;
   t.mock.method(fileLogger, 'error', () => {});
-  const release = lockfile.lockSync(process.env.BOOKING_STORE_PATH, { realpath: false, stale: 60000 });
+  const client = await pool.connect();
   try {
+    await client.query('BEGIN');
+    await client.query('SELECT 1 FROM booking_state WHERE id = 1 FOR UPDATE');
     const response = await request('POST', '/rooms', 503, { json: room });
     assert.equal(response.body.error.code, 'storage_busy');
-    assert.equal(fs.readFileSync(process.env.BOOKING_STORE_PATH, 'utf8'), snapshot);
+    assert.deepEqual((await request('GET', '/rooms', 200)).body, snapshot);
   } finally {
-    release();
+    await client.query('ROLLBACK');
+    client.release();
   }
-  try {
-    fs.writeFileSync(process.env.BOOKING_STORE_PATH, '{');
-    await request('GET', '/rooms', 500);
-    await request('POST', '/rooms', 500, { json: room });
-    assert.equal(fs.readFileSync(process.env.BOOKING_STORE_PATH, 'utf8'), '{');
-  } finally {
-    fs.writeFileSync(process.env.BOOKING_STORE_PATH, snapshot);
-  }
-  await request('GET', '/rooms', 200);
+  const { body: created } = await request('POST', '/rooms', 201, { json: room });
+  await request('DELETE', '/rooms/' + created.id, 204);
 });

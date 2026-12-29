@@ -1,6 +1,6 @@
 const { randomBytes } = require('node:crypto');
 const { roleNames } = require('../config/access');
-const { getRegisteredUser } = require('../data/store');
+const { getRegisteredUser, readStore } = require('../data/store');
 
 const cookieName = 'pz23_session';
 const sessionLifetime = 8 * 60 * 60 * 1000;
@@ -11,7 +11,7 @@ function sessionId(req) {
   return match?.[1];
 }
 
-function sessionUser(req) {
+async function sessionUser(req) {
   const id = sessionId(req);
   const session = sessions.get(id);
   if (!session) return null;
@@ -20,7 +20,7 @@ function sessionUser(req) {
     return null;
   }
   if (session.role === 'user') {
-    const user = getRegisteredUser(session.userId);
+    const user = await readStore(() => getRegisteredUser(session.userId));
     if (!user) {
       sessions.delete(id);
       return null;
@@ -30,8 +30,8 @@ function sessionUser(req) {
   return { role: session.role, name: roleNames[session.role] };
 }
 
-function sessionRole(req) {
-  return sessionUser(req)?.role;
+async function sessionRole(req) {
+  return (await sessionUser(req))?.role;
 }
 
 function cookieOptions(req) {

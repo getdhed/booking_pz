@@ -1,5 +1,5 @@
 const express = require('express');
-const { rooms, roomNumberInUse, hasRoomBookings } = require('../data/store');
+const { rooms, roomNumberInUse, hasRoomBookings, readStore, writeStore } = require('../data/store');
 
 const validateWebRoom = require('../validation/webRoom');
 const webAuth = require('../middlewares/webAuth');
@@ -10,7 +10,7 @@ const validationSettings = require('../config/validationSettings');
 const { parseId, parseRevision } = require('../controllers/apiController');
 
 function readRoom(id) {
-  return rooms.get(parseId(id));
+  return readStore(() => rooms.get(parseId(id)));
 }
 
 const roomFields = Object.keys(validationSettings.room);
@@ -56,9 +56,9 @@ function createWebRoutes() {
   router.get('/login', (req, res) => {
     res.render('login', { title: 'Вход', loginOptions, invalidRole: null, loginError: null });
   });
-  router.post('/login/user', webAuth.requireSameOrigin, parseForm, (req, res, next) => {
+  router.post('/login/user', webAuth.requireSameOrigin, parseForm, async (req, res, next) => {
     try {
-      const user = accounts.authenticate(req.body);
+      const user = await accounts.authenticate(req.body);
       startSession(req, res, 'user', user.id);
       res.redirect(303, '/');
     } catch (error) {
@@ -101,12 +101,12 @@ function createWebRoutes() {
     res.render('api-check', { title: 'Проверка API', resource });
   });
 
-  router.get('/', webAuth.requireUser, (req, res) => {
-    res.render('index', { title: 'Переговорные комнаты', rooms: rooms.list() });
+  router.get('/', webAuth.requireUser, async (req, res) => {
+    res.render('index', { title: 'Переговорные комнаты', rooms: await readStore(() => rooms.list()) });
   });
 
-  router.get('/item/:id', webAuth.requireUser, (req, res) => {
-    const room = readRoom(req.params.id);
+  router.get('/item/:id', webAuth.requireUser, async (req, res) => {
+    const room = await readRoom(req.params.id);
     if (!room) {
       return res.status(404).render('404', { title: 'Комната не найдена' });
     }
@@ -123,30 +123,41 @@ function createWebRoutes() {
     webAuth.requireAdmin,
     webAuth.requireSameOrigin,
     parseForm,
-    (req, res) => {
-      const { errors, room, status } = validateRoomForm(req.body);
+    async (req, res) => {
+      const { errors, status } = await writeStore(() => {
+        const checked = validateRoomForm(req.body);
+        if (!checked.errors.length) rooms.create(checked.room);
+        return checked;
+      });
       if (errors.length) {
         return roomForm(req, res, { values: submittedRoom(req.body), errors, status });
       }
 
-      rooms.create(room);
       return res.redirect(303, '/');
     }
   );
 
-  router.get('/item/:id/edit', webAuth.requireUser, webAuth.requireAdmin, (req, res) => {
-    const room = readRoom(req.params.id);
+  router.get('/item/:id/edit', webAuth.requireUser, webAuth.requireAdmin, async (req, res) => {
+    const room = await readRoom(req.params.id);
     if (!room) return res.status(404).render('404', { title: 'Комната не найдена' });
     return roomForm(req, res, { room });
   });
 
-  router.post('/item/:id/edit', webAuth.requireUser, webAuth.requireAdmin, webAuth.requireSameOrigin, parseForm, (req, res) => {
+  router.post('/item/:id/edit', webAuth.requireUser, webAuth.requireAdmin, webAuth.requireSameOrigin, parseForm, async (req, res) => {
     const id = parseId(req.params.id);
     const values = submittedRoom(req.body);
     const revision = parseRevision(req.body?.revision, true);
-    let current;
     try {
-      current = rooms.assertRevision(id, revision, 'put', req.webUser.role, values);
+      const { current, checked } = await writeStore(() => {
+        const current = rooms.assertRevision(id, revision, 'put', req.webUser.role, values);
+        const checked = validateRoomForm(values, id);
+        if (!checked.errors.length) rooms.replace(id, checked.room, current, req.webUser.role);
+        return { current, checked };
+      });
+      if (checked.errors.length) {
+        return roomForm(req, res, { room: current, values, errors: checked.errors, status: checked.status });
+      }
+      return res.redirect(303, '/item/' + id);
     } catch (error) {
       if (error.code !== 'stale_revision') throw error;
       const { current: latest, base } = error.details;
@@ -167,41 +178,39 @@ function createWebRoutes() {
       });
     }
 
-    const checked = validateRoomForm(values, id);
-    if (checked.errors.length) {
-      return roomForm(req, res, { room: current, values, errors: checked.errors, status: checked.status });
-    }
-    rooms.replace(id, checked.room, current, req.webUser.role);
-    return res.redirect(303, '/item/' + id);
   });
 
-  router.get('/archive', webAuth.requireUser, webAuth.requireAdmin, (req, res) => {
+  router.get('/archive', webAuth.requireUser, webAuth.requireAdmin, async (req, res) => {
     const id = req.query.roomId === undefined ? undefined : parseId(req.query.roomId);
-    res.render('archive', { title: 'Архив комнат', events: rooms.history(id), roomId: id });
+    const events = await readStore(() => rooms.history(id));
+    res.render('archive', { title: 'Архив комнат', events, roomId: id });
   });
 
   router.get('/error', webAuth.requireUser, webAuth.requireAdmin, (req, res, next) => {
     next(new Error('Учебная проверка страницы 500'));
   });
 
-  router.post('/item/:id/delete', webAuth.requireUser, webAuth.requireAdmin, webAuth.requireSameOrigin, parseForm, (req, res) => {
+  router.post('/item/:id/delete', webAuth.requireUser, webAuth.requireAdmin, webAuth.requireSameOrigin, parseForm, async (req, res) => {
     const id = parseId(req.params.id);
     const revision = parseRevision(req.body?.revision, true);
-    let room;
+    let blockedRoom;
     try {
-      room = rooms.assertRevision(id, revision, 'delete', req.webUser.role);
+      blockedRoom = await writeStore(() => {
+        const room = rooms.assertRevision(id, revision, 'delete', req.webUser.role);
+        if (hasRoomBookings(room.id)) return room;
+        rooms.remove(room.id, room, req.webUser.role);
+      });
     } catch (error) {
       if (error.code === 'stale_revision') return renderConflict(res, error, id);
       throw error;
     }
-    if (hasRoomBookings(room.id)) {
+    if (blockedRoom) {
       return res.status(409).render('409', {
-        title: 'Комнату нельзя удалить', room, roomId: id,
+        title: 'Комнату нельзя удалить', room: blockedRoom, roomId: id,
         error: { message: 'У комнаты есть бронирования.' }
       });
     }
 
-    rooms.remove(room.id, room, req.webUser.role);
     return res.redirect(303, '/');
   });
 

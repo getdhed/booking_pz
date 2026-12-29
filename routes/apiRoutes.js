@@ -73,9 +73,9 @@ function requireSameOrigin(req, res, next) {
 }
 
 apiRoutes.route('/session')
-  .get((req, res) => {
+  .get(async (req, res) => {
     res.set('Cache-Control', 'no-store').json({
-      user: sessionUser(req),
+      user: await sessionUser(req),
       loginOptions
     });
   })
@@ -97,8 +97,8 @@ apiRoutes.route('/session')
   .all(handleOtherMethods('GET, HEAD, OPTIONS, POST, DELETE'));
 
 apiRoutes.route('/auth/register')
-  .post(requireSameOrigin, requireJson, (req, res) => {
-    const user = accounts.register(req.body);
+  .post(requireSameOrigin, requireJson, async (req, res) => {
+    const user = await accounts.register(req.body);
     res.status(201).set('Cache-Control', 'no-store').json({
       user: { id: user.id, name: user.name, email: user.email, role: 'user' }
     });
@@ -106,8 +106,8 @@ apiRoutes.route('/auth/register')
   .all(handleOtherMethods('OPTIONS, POST'));
 
 apiRoutes.route('/auth/login')
-  .post(requireSameOrigin, requireJson, (req, res) => {
-    const user = accounts.authenticate(req.body);
+  .post(requireSameOrigin, requireJson, async (req, res) => {
+    const user = await accounts.authenticate(req.body);
     startSession(req, res, 'user', user.id);
     res.set('Cache-Control', 'no-store').json({
       user: { id: user.id, name: user.name, email: user.email, role: 'user' }

@@ -1,6 +1,7 @@
 const express = require('express');
 const path = require('node:path');
 const swaggerUi = require('swagger-ui-express');
+const { initializeStore, readStore } = require('./data/store');
 const openapi = require('./docs/openapi');
 
 const logger = require('./middlewares/logger');
@@ -11,8 +12,6 @@ const notFound = require('./middlewares/notFound');
 const webErrorHandler = require('./middlewares/webErrorHandler');
 const fileLogger = require('./utils/fileLogger');
 const { validateStoredResources } = require('./validation/apiResources');
-
-validateStoredResources();
 
 const app = express();
 const port = Number(process.env.PORT || 3002);
@@ -34,14 +33,28 @@ app.use(createWebRoutes());
 app.use(notFound);
 app.use(webErrorHandler);
 
-if (require.main === module) {
+async function prepareDatabase(options) {
+  await initializeStore(validateStoredResources, options);
+  await readStore(validateStoredResources);
+}
+
+async function start() {
+  await prepareDatabase();
   const server = app.listen(port, '127.0.0.1', () => {
     fileLogger.log('Сервер ПЗ №3 запущен на http://127.0.0.1:' + server.address().port);
   });
   server.on('error', error => {
     fileLogger.error('Не удалось запустить сервер:', error.message);
-    process.exitCode = 1;
+    process.exit(1);
+  });
+}
+
+if (require.main === module) {
+  start().catch(error => {
+    fileLogger.error('Не удалось подготовить PostgreSQL:', error.message);
+    process.exit(1);
   });
 }
 
 module.exports = app;
+module.exports.prepareDatabase = prepareDatabase;

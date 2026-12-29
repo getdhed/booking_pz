@@ -6,10 +6,11 @@
   "scripts": {
     "start": "node server.js",
     "dev": "concurrently --kill-others --names api,react \"npm run server\" \"npm run client\"",
-    "server": "nodemon --ignore client --ignore data/store.json --ignore data/*.tmp server.js",
+    "server": "nodemon --ignore client --ignore data/store.json server.js",
     "client": "npm run dev --prefix client",
     "build": "npm run build --prefix client",
-    "test": "node --test"
+    "test": "node --test",
+    "db:setup": "node scripts/createDatabase.js"
   },
   "keywords": [
     "express",
@@ -21,9 +22,10 @@
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "dotenv": "^18.0.10",
     "ejs": "^3.1.10",
     "express": "^5.2.1",
-    "proper-lockfile": "^4.1.2",
+    "pg": "^8.23.1",
     "swagger-ui-express": "^5.0.1"
   },
   "devDependencies": {

@@ -3,11 +3,11 @@ const { sessionRole, isSameOrigin } = require('./webSession');
 const { ApiError } = require('./apiErrors');
 
 function requireWriteAccess(resource) {
-  return (req, res, next) => {
+  return async (req, res, next) => {
     const authorization = req.get('Authorization');
     let role;
     if (authorization === undefined) {
-      role = sessionRole(req);
+      role = await sessionRole(req);
       if (role && !isSameOrigin(req)) {
         return next(new ApiError(403, 'forbidden', 'Отправьте запрос со страницы этого сайта.'));
       }

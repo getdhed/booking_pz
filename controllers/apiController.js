@@ -1,4 +1,4 @@
-const { rooms, users, bookings, hasRoomBookings } = require('../data/store');
+const { rooms, users, bookings, hasRoomBookings, readStore, writeStore } = require('../data/store');
 const { isValidId } = require('../validation/apiResources');
 const { notFound, validationError, conflict } = require('../middlewares/apiErrors');
 const { queryList } = require('../validation/listQuery');
@@ -48,43 +48,54 @@ function readUpdate(req) {
 
 function createCrudController(resource, collection, validate, beforeDelete) {
   return {
-    list(req, res) {
-      const records = collection.list();
+    async list(req, res) {
+      const records = await readStore(() => collection.list());
       if (!Object.keys(req.query).length) return res.json(records);
       res.json(queryList(records, resource, req.query));
     },
-    get(req, res) {
-      res.json(findRecord(collection, req.params.id));
+    async get(req, res) {
+      res.json(await readStore(() => findRecord(collection, req.params.id)));
     },
-    create(req, res) {
-      const record = collection.create(validate(readBody(req)));
+    async create(req, res) {
+      const record = await writeStore(() => collection.create(validate(readBody(req))));
       res.status(201).location(req.baseUrl + '/' + record.id).json(record);
     },
-    replace(req, res) {
+    async replace(req, res) {
       const id = parseId(req.params.id);
       const { revision, values } = readUpdate(req);
-      const current = collection.assertRevision(id, revision, 'put', req.actorRole, values);
-      res.json(collection.replace(id, validate(values, id), current, req.actorRole));
+      const record = await writeStore(() => {
+        const current = collection.assertRevision(id, revision, 'put', req.actorRole, values);
+        return collection.replace(id, validate(values, id), current, req.actorRole);
+      });
+      res.json(record);
     },
-    patch(req, res) {
+    async patch(req, res) {
       const id = parseId(req.params.id);
       const { revision, values } = readUpdate(req);
-      const current = collection.assertRevision(id, revision, 'patch', req.actorRole, values);
-      const { id: ignoredId, revision: ignoredRevision, ...fields } = current;
-      res.json(collection.replace(id, validate({ ...fields, ...values }, id), current, req.actorRole));
+      const record = await writeStore(() => {
+        const current = collection.assertRevision(id, revision, 'patch', req.actorRole, values);
+        const { id: ignoredId, revision: ignoredRevision, ...fields } = current;
+        return collection.replace(id, validate({ ...fields, ...values }, id), current, req.actorRole);
+      });
+      res.json(record);
     },
-    remove(req, res) {
+    async remove(req, res) {
       const id = parseId(req.params.id);
       const revision = parseRevision(req.query.revision, true);
-      const current = collection.assertRevision(id, revision, 'delete', req.actorRole);
-      beforeDelete?.(id);
-      collection.remove(id, current, req.actorRole);
+      await writeStore(() => {
+        const current = collection.assertRevision(id, revision, 'delete', req.actorRole);
+        beforeDelete?.(id);
+        collection.remove(id, current, req.actorRole);
+      });
       res.status(204).end();
     },
-    history(req, res) {
+    async history(req, res) {
       const id = req.params.id === undefined ? undefined : parseId(req.params.id);
-      const events = collection.history(id);
-      if (id !== undefined && !events.length && !collection.get(id)) throw notFound();
+      const events = await readStore(() => {
+        const history = collection.history(id);
+        if (id !== undefined && !history.length && !collection.get(id)) throw notFound();
+        return history;
+      });
       res.json(events);
     }
   };
@@ -102,22 +113,31 @@ function checkUserDeletion(id) {
   }
 }
 
-function listRoomBookings(req, res) {
-  const room = findRecord(rooms, req.params.id);
-  res.json(bookings.list().filter(booking => booking.roomId === room.id));
+async function listRoomBookings(req, res) {
+  const records = await readStore(() => {
+    const room = findRecord(rooms, req.params.id);
+    return bookings.list().filter(booking => booking.roomId === room.id);
+  });
+  res.json(records);
 }
 
-function listUserBookings(req, res) {
-  const user = findRecord(users, req.params.id);
-  res.json(bookings.list().filter(booking => booking.userId === user.id));
+async function listUserBookings(req, res) {
+  const records = await readStore(() => {
+    const user = findRecord(users, req.params.id);
+    return bookings.list().filter(booking => booking.userId === user.id);
+  });
+  res.json(records);
 }
 
-function cancelBooking(req, res) {
+async function cancelBooking(req, res) {
   const id = parseId(req.params.id);
   const revision = parseRevision(req.query.revision, true);
-  const current = bookings.assertRevision(id, revision, 'cancel', req.actorRole, { status: 'cancelled' });
-  const { id: ignoredId, revision: ignoredRevision, ...booking } = current;
-  res.json(bookings.replace(id, { ...booking, status: 'cancelled' }, current, req.actorRole, 'cancel'));
+  const record = await writeStore(() => {
+    const current = bookings.assertRevision(id, revision, 'cancel', req.actorRole, { status: 'cancelled' });
+    const { id: ignoredId, revision: ignoredRevision, ...booking } = current;
+    return bookings.replace(id, { ...booking, status: 'cancelled' }, current, req.actorRole, 'cancel');
+  });
+  res.json(record);
 }
 
 module.exports = {
