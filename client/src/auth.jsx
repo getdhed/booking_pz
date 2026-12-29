@@ -3,8 +3,7 @@ import { getJson, postJson, sendJson } from './api';
 
 const AuthContext = createContext(null);
 
-export const MAX_EMAIL_LENGTH = 254;
-export const MAX_PASSWORD_LENGTH = 80;
+export const MAX_AUTH_INPUT_LENGTH = 30;
 
 export function AuthProvider({ children }) {
   const [session, setSession] = useState({ user: null, loginOptions: [], loading: true, error: null });

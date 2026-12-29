@@ -1,15 +1,13 @@
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { MAX_EMAIL_LENGTH, MAX_PASSWORD_LENGTH, useAuth } from '../auth';
+import { MAX_AUTH_INPUT_LENGTH, useAuth } from '../auth';
 import ErrorDialog from '../components/ErrorDialog';
-
-const MAX_ROLE_TOKEN_LENGTH = 1024;
 
 export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, loginOptions, loading, error: sessionError, login, loginRole, refresh } = useAuth();
-  const [email, setEmail] = useState(() => (location.state?.email || '').slice(0, MAX_EMAIL_LENGTH));
+  const [email, setEmail] = useState(() => (location.state?.email || '').slice(0, MAX_AUTH_INPUT_LENGTH));
   const [password, setPassword] = useState('');
   const [tokens, setTokens] = useState({});
   const [busy, setBusy] = useState(false);
@@ -51,13 +49,13 @@ export default function Login() {
             <form className="credentials-form" onSubmit={event => authenticate(event, () => login(email, password))}>
               <div className="field">
                 <label htmlFor="login-email">Почта</label>
-                <input id="login-email" type="email" autoComplete="username" required maxLength={MAX_EMAIL_LENGTH}
-                  value={email} onChange={event => setEmail(event.target.value.slice(0, MAX_EMAIL_LENGTH))} />
+                <input id="login-email" type="email" autoComplete="username" required maxLength={MAX_AUTH_INPUT_LENGTH}
+                  value={email} onChange={event => setEmail(event.target.value.slice(0, MAX_AUTH_INPUT_LENGTH))} />
               </div>
               <div className="field">
                 <label htmlFor="login-password">Пароль</label>
-                <input id="login-password" type="password" autoComplete="current-password" required maxLength={MAX_PASSWORD_LENGTH}
-                  value={password} onChange={event => setPassword(event.target.value.slice(0, MAX_PASSWORD_LENGTH))} />
+                <input id="login-password" type="password" autoComplete="current-password" required maxLength={MAX_AUTH_INPUT_LENGTH}
+                  value={password} onChange={event => setPassword(event.target.value.slice(0, MAX_AUTH_INPUT_LENGTH))} />
               </div>
               <button type="submit" className="button" disabled={busy}>Войти</button>
             </form>
@@ -71,10 +69,10 @@ export default function Login() {
                     <>
                       <label htmlFor={'token-' + option.role}>Токен для роли «{option.name}»</label>
                       <input id={'token-' + option.role} type="password" autoComplete="current-password" required
-                        maxLength={MAX_ROLE_TOKEN_LENGTH}
+                        maxLength={MAX_AUTH_INPUT_LENGTH}
                         value={tokens[option.role] || ''}
                         onChange={event => setTokens(current => ({
-                          ...current, [option.role]: event.target.value.slice(0, MAX_ROLE_TOKEN_LENGTH)
+                          ...current, [option.role]: event.target.value.slice(0, MAX_AUTH_INPUT_LENGTH)
                         }))} />
                     </>
                   )}
