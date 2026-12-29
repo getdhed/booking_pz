@@ -15,7 +15,12 @@
 <header class="site-header">
   <div class="container header-inner">
 
-    <% const canNavigate = currentUser && (typeof showNavigation === 'undefined' || showNavigation); %>
+    <%
+      const canNavigate = currentUser && (typeof showNavigation === 'undefined' || showNavigation);
+      const path = typeof navigationPath === 'undefined' ? '' : navigationPath;
+      const isApiCheck = path === '/api-check';
+      const isUserManagement = isApiCheck && canManageUsers && typeof resource !== 'undefined' && resource === 'users';
+    %>
 
     <div class="header-left">
       <% if (canNavigate) { %>
@@ -24,18 +29,18 @@
           Бронирование ресурсов
         </a>
 
-        <nav>
-          <a href="/">Комнаты</a>
+        <nav class="section-nav" aria-label="Разделы сайта">
+          <a href="/"<% if (path === '/') { %> aria-current="page"<% } else if (path.startsWith('/item/')) { %> aria-current="location"<% } %>>Комнаты</a>
 
           <% if (canManageRooms) { %>
-            <a href="/add">Добавить комнату</a>
-            <a href="/archive">Архив</a>
+            <a href="/add"<% if (path === '/add') { %> aria-current="page"<% } %>>Добавить комнату</a>
+            <a href="/archive"<% if (path === '/archive') { %> aria-current="page"<% } %>>Архив</a>
           <% } %>
 
-          <a href="/api-check">Проверка API</a>
+          <a href="/api-check"<% if (isApiCheck && !isUserManagement) { %> aria-current="page"<% } %>>Проверка API</a>
           <a href="/api-docs">Swagger</a>
           <% if (canManageUsers) { %>
-            <a href="/api-check?resource=users">Управление пользователями</a>
+            <a href="/api-check?resource=users"<% if (isUserManagement) { %> aria-current="page"<% } %>>Управление пользователями</a>
           <% } %>
           <form action="/logout" method="post">
             <button type="submit" class="nav-logout">Выход</button>
@@ -46,8 +51,8 @@
 
         <span class="site-title">Бронирование ресурсов</span>
         <% if (!currentUser) { %>
-          <nav aria-label="Разделы сайта">
-            <a href="/api-check">Проверка API</a>
+          <nav class="section-nav" aria-label="Разделы сайта">
+            <a href="/api-check"<% if (isApiCheck) { %> aria-current="page"<% } %>>Проверка API</a>
             <a href="/api-docs">Swagger</a>
           </nav>
         <% } %>

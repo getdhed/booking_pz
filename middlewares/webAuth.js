@@ -7,6 +7,7 @@ function webAuth(req, res, next) {
   res.locals.currentUser = req.webUser;
   res.locals.canManageRooms = canWrite(role, 'rooms');
   res.locals.canManageUsers = canWrite(role, 'users');
+  res.locals.navigationPath = req.path.toLowerCase().replace(/\/+$/, '') || '/';
   res.set('Cache-Control', 'no-store');
   next();
 }

@@ -96,6 +96,16 @@ nav a,
   color: var(--text);
 }
 
+.section-nav a {
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+
+.section-nav a[aria-current] {
+  color: #fff;
+  background: var(--button);
+}
+
 .nav-logout {
   padding: 0;
   border: 0;
